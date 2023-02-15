@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=67"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "batch-lane"
+version = "0.1.0"
+description = "An asyncio microbatch scheduler with shape queues, token budgets and deadlines."
+readme = "README.md"
+requires-python = ">=3.11"
+
+[project.optional-dependencies]
+dev = ["pytest>=7.2,<8", "ruff>=0.0.245,<0.1"]
+
+[tool.setuptools]
+packages = ["batch_lane"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+extend-select = ["I", "UP"]
