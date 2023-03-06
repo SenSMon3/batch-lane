@@ -25,6 +25,47 @@ class Row(Generic[T]):
     entered: float
 
 
+@dataclass(frozen=True, slots=True)
+class Batch(Generic[T]):
+    rows: tuple[Row[T], ...]
+    reason: str
+    started: float
+
+    @property
+    def shape(self) -> Hashable:
+        return self.rows[0].shape
+
+    @property
+    def values(self) -> tuple[T, ...]:
+        return tuple(row.value for row in self.rows)
+
+    @property
+    def width(self) -> int:
+        return max(row.tokens for row in self.rows)
+
+    @property
+    def padded_tokens(self) -> int:
+        return len(self.rows) * self.width
+
+    @property
+    def useful_tokens(self) -> int:
+        return sum(row.tokens for row in self.rows)
+
+
+def fit(rows: deque[Row[T]], limits: Limits) -> tuple[int, str | None]:
+    """Find the largest FIFO prefix that fits after padding every row to the same width."""
+    width = 0
+    for index, row in enumerate(rows, start=1):
+        width = max(width, row.tokens)
+        if width * index > limits.max_padded_tokens:
+            return index - 1, "tokens"
+        if index == limits.max_batch_size:
+            return index, "size"
+        if width * (index + 1) > limits.max_padded_tokens:
+            return index, "tokens"
+    return len(rows), None
+
+
 class Planner(Generic[T]):
     def __init__(self, limits: Limits = Limits(), *, clock: Callable[[], float] = monotonic):
         self.limits = limits
@@ -48,3 +89,16 @@ class Planner(Generic[T]):
         self._rows.setdefault(shape, deque()).append(row)
         self._owners[row.id] = shape
         return row
+
+    def take(self, *, force: bool = False) -> Batch[T] | None:
+        for shape, queue in self._rows.items():
+            length, reason = fit(queue, self.limits)
+            if reason is None and not force:
+                continue
+            rows = tuple(queue.popleft() for _ in range(length))
+            for row in rows:
+                del self._owners[row.id]
+            if not queue:
+                del self._rows[shape]
+            return Batch(rows, reason or "drain", self.clock())
+        return None

@@ -31,3 +31,26 @@ def test_reject_unbatchable_rows_before_consuming_capacity(tokens):
     with pytest.raises(ValueError):
         planner.put(None, shape="x", tokens=tokens)
     assert not planner.depths()
+
+
+def test_longer_row_retroactively_increases_padding_cost():
+    planner = Planner(Limits(max_padded_tokens=12))
+    for length in (2, 3, 6, 1):
+        planner.put(length, shape="a", tokens=length)
+    batch = planner.take()
+    assert batch.values == (2, 3)
+    assert batch.width == 3
+    assert batch.padded_tokens == 6 and batch.useful_tokens == 5
+    assert batch.reason == "tokens"
+    assert planner.take().values == (6, 1)
+    assert len(planner) == 0
+
+
+def test_full_shape_runs_without_waiting_for_a_different_shape():
+    planner = Planner(Limits(max_batch_size=2))
+    for shape in ("a", "b", "b"):
+        planner.put(shape, shape=shape, tokens=1)
+    batch = planner.take()
+    assert batch.shape == "b" and batch.reason == "size"
+    assert planner.take() is None
+    assert planner.take(force=True).values == ("a",)
