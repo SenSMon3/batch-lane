@@ -54,3 +54,12 @@ def test_full_shape_runs_without_waiting_for_a_different_shape():
     assert batch.shape == "b" and batch.reason == "size"
     assert planner.take() is None
     assert planner.take(force=True).values == ("a",)
+
+
+def test_hot_shape_cannot_starve_another_ready_queue():
+    planner = Planner(Limits(max_batch_size=2))
+    for index, shape in enumerate("aaaaaabbcc"):
+        planner.put(index, shape=shape, tokens=1)
+    assert [planner.take().values for _ in range(5)] == [
+        (0, 1), (6, 7), (8, 9), (2, 3), (4, 5),
+    ]
