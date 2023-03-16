@@ -98,7 +98,9 @@ class Planner(Generic[T]):
             rows = tuple(queue.popleft() for _ in range(length))
             for row in rows:
                 del self._owners[row.id]
-            if not queue:
-                del self._rows[shape]
+            # Dict insertion order is the ready ring. One dispatch moves this key to the back.
+            del self._rows[shape]
+            if queue:
+                self._rows[shape] = queue
             return Batch(rows, reason or "drain", self.clock())
         return None
