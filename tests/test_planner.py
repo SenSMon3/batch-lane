@@ -63,3 +63,18 @@ def test_hot_shape_cannot_starve_another_ready_queue():
     assert [planner.take().values for _ in range(5)] == [
         (0, 1), (6, 7), (8, 9), (2, 3), (4, 5),
     ]
+
+
+def test_later_arrivals_cannot_postpone_the_oldest_wait_boundary():
+    now = Clock()
+    planner = Planner(Limits(max_wait_s=1), clock=now)
+    assert planner.next_wake() is None
+    planner.put(1, shape="x", tokens=1)
+    now.now = 0.99
+    planner.put(2, shape="x", tokens=1)
+    assert planner.take() is None and planner.next_wake() == 1
+    now.now = 1
+    batch = planner.take()
+    assert batch.reason == "wait" and batch.started == 1
+    assert batch.values == (1, 2)
+    assert planner.next_wake() is None
