@@ -90,9 +90,19 @@ class Planner(Generic[T]):
         self._owners[row.id] = shape
         return row
 
+    def next_wake(self) -> float | None:
+        """Earliest time to revisit a partially filled queue after draining ready work."""
+        return min(
+            (queue[0].entered + self.limits.max_wait_s for queue in self._rows.values()),
+            default=None,
+        )
+
     def take(self, *, force: bool = False) -> Batch[T] | None:
+        now = self.clock()
         for shape, queue in self._rows.items():
             length, reason = fit(queue, self.limits)
+            if reason is None and now >= queue[0].entered + self.limits.max_wait_s:
+                reason = "wait"
             if reason is None and not force:
                 continue
             rows = tuple(queue.popleft() for _ in range(length))
@@ -102,5 +112,5 @@ class Planner(Generic[T]):
             del self._rows[shape]
             if queue:
                 self._rows[shape] = queue
-            return Batch(rows, reason or "drain", self.clock())
+            return Batch(rows, reason or "drain", now)
         return None
