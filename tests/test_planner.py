@@ -78,3 +78,18 @@ def test_later_arrivals_cannot_postpone_the_oldest_wait_boundary():
     assert batch.reason == "wait" and batch.started == 1
     assert batch.values == (1, 2)
     assert planner.next_wake() is None
+
+
+def test_cancel_returns_capacity_and_moves_the_head_timer():
+    now = Clock()
+    planner = Planner(Limits(max_pending=2, max_wait_s=1), clock=now)
+    first = planner.put(object(), shape=None, tokens=8)
+    now.now = 1
+    second = planner.put(object(), shape=None, tokens=2)
+    assert planner.discard(first.id) is first
+    assert planner.discard(first.id) is None
+    assert planner.next_wake() == 2
+    third = planner.put(object(), shape=None, tokens=4)
+    planner.discard(third.id)
+    planner.discard(second.id)
+    assert not planner and planner.depths() == {}
