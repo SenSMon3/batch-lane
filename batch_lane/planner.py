@@ -90,6 +90,20 @@ class Planner(Generic[T]):
         self._owners[row.id] = shape
         return row
 
+    def discard(self, row_id: int) -> Row[T] | None:
+        """Cancel a queued row without touching active batches or comparing payloads."""
+        if row_id not in self._owners:
+            return None
+        shape = self._owners.pop(row_id)
+        queue = self._rows[shape]
+        for index, row in enumerate(queue):
+            if row.id == row_id:
+                del queue[index]
+                if not queue:
+                    del self._rows[shape]
+                return row
+        raise AssertionError("Queue index out of sync")
+
     def next_wake(self) -> float | None:
         """Earliest time to revisit a partially filled queue after draining ready work."""
         return min(
