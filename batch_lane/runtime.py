@@ -15,6 +15,20 @@ class BatchFailed(RuntimeError):
     """The backend failed or returned an invalid batch."""
 
 
+class _Receipt(asyncio.Future[R]):
+    """Free queued capacity synchronously, even before done callbacks can run."""
+
+    def __init__(self, on_cancel: Callable[[], None]):
+        super().__init__()
+        self._on_cancel = on_cancel
+
+    def cancel(self, msg: object = None) -> bool:
+        if not super().cancel(msg):
+            return False
+        self._on_cancel()
+        return True
+
+
 class Batcher(Generic[T, R]):
     """Accept independent requests and return one future per input."""
 
@@ -48,11 +62,16 @@ class Batcher(Generic[T, R]):
         if not self._accepting or self._loop is not asyncio.get_running_loop():
             raise RuntimeError("Use the active batcher on its owning event loop")
         row = self._planner.put(value, shape=shape, tokens=tokens)
-        future: asyncio.Future[R] = self._loop.create_future()
+        future: asyncio.Future[R] = _Receipt(lambda: self._cancel(row.id))
         self._waiting[row.id] = future
         self._idle.clear()
         self._wake()
         return future
+
+    def _cancel(self, row_id: int) -> None:
+        if self._planner.discard(row_id) is not None:
+            del self._waiting[row_id]
+            self._wake()
 
     def _wake(self) -> None:
         assert self._loop is not None
