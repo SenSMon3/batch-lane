@@ -1,0 +1,107 @@
+"""An event-loop adapter for the synchronous planning policy."""
+
+import asyncio
+from collections.abc import Awaitable, Callable, Hashable, Sequence
+from typing import Generic, Self, TypeVar
+
+from .limits import Limits
+from .planner import Batch, Planner
+
+T = TypeVar("T")
+R = TypeVar("R")
+
+
+class BatchFailed(RuntimeError):
+    """The backend failed or returned an invalid batch."""
+
+
+class Batcher(Generic[T, R]):
+    """Accept independent requests and return one future per input."""
+
+    def __init__(
+        self, run: Callable[[Batch[T]], Awaitable[Sequence[R]]], limits: Limits = Limits()
+    ):
+        self.run = run
+        self.limits = limits
+        self._planner: Planner[T]
+        self._waiting: dict[int, asyncio.Future[R]] = {}
+        self._active: set[asyncio.Task[None]] = set()
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._timer: asyncio.TimerHandle | None = None
+        self._scheduled = False
+        self._accepting = False
+        self._idle = asyncio.Event()
+        self._idle.set()
+
+    async def __aenter__(self) -> Self:
+        if self._loop is not None:
+            raise RuntimeError("Batcher instances are single use")
+        self._loop = asyncio.get_running_loop()
+        self._planner = Planner(self.limits, clock=self._loop.time)
+        self._accepting = True
+        return self
+
+    async def __aexit__(self, *_: object) -> None:
+        await self.close()
+
+    def submit(self, value: T, *, shape: Hashable, tokens: int) -> asyncio.Future[R]:
+        if not self._accepting or self._loop is not asyncio.get_running_loop():
+            raise RuntimeError("Use the active batcher on its owning event loop")
+        row = self._planner.put(value, shape=shape, tokens=tokens)
+        future: asyncio.Future[R] = self._loop.create_future()
+        self._waiting[row.id] = future
+        self._idle.clear()
+        self._wake()
+        return future
+
+    def _wake(self) -> None:
+        assert self._loop is not None
+        if not self._scheduled:
+            self._scheduled = True
+            self._loop.call_soon(self._pump)
+
+    def _pump(self) -> None:
+        assert self._loop is not None
+        self._scheduled = False
+        if self._timer is not None:
+            self._timer.cancel()
+            self._timer = None
+        while len(self._active) < self.limits.max_concurrent_batches:
+            batch = self._planner.take(force=not self._accepting)
+            if batch is None:
+                when = self._planner.next_wake()
+                if when is not None:
+                    self._timer = self._loop.call_at(when, self._wake)
+                break
+            task = self._loop.create_task(self._execute(batch))
+            self._active.add(task)
+            task.add_done_callback(self._finished)
+        if not self._active and not self._planner:
+            self._idle.set()
+
+    def _finished(self, task: asyncio.Task[None]) -> None:
+        self._active.remove(task)
+        self._wake()
+
+    async def _execute(self, batch: Batch[T]) -> None:
+        try:
+            result = tuple(await self.run(batch))
+            if len(result) != len(batch.rows):
+                raise ValueError("Wrong result count")
+        except Exception as exc:
+            for row in batch.rows:
+                future = self._waiting.pop(row.id)
+                if not future.done():
+                    future.set_exception(BatchFailed(str(exc)))
+            return
+        for row, value in zip(batch.rows, result, strict=True):
+            future = self._waiting.pop(row.id)
+            if not future.done():
+                future.set_result(value)
+
+    async def close(self) -> None:
+        """Stop admission and flush partial queues before waiting for running calls."""
+        self._accepting = False
+        if self._loop is not None:
+            self._wake()
+            await self._idle.wait()
