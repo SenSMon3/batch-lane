@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import Awaitable, Callable, Hashable, Sequence
 from typing import Generic, Self, TypeVar
 
+from .clock import Clock, Timer
 from .limits import Limits
 from .planner import Batch, Planner
 
@@ -33,15 +34,17 @@ class Batcher(Generic[T, R]):
     """Accept independent requests and return one future per input."""
 
     def __init__(
-        self, run: Callable[[Batch[T]], Awaitable[Sequence[R]]], limits: Limits = Limits()
+        self, run: Callable[[Batch[T]], Awaitable[Sequence[R]]], limits: Limits = Limits(),
+        *, clock: Clock | None = None,
     ):
         self.run = run
+        self._clock = clock
         self.limits = limits
         self._planner: Planner[T]
         self._waiting: dict[int, asyncio.Future[R]] = {}
         self._active: set[asyncio.Task[None]] = set()
         self._loop: asyncio.AbstractEventLoop | None = None
-        self._timer: asyncio.TimerHandle | None = None
+        self._timer: Timer | None = None
         self._scheduled = False
         self._accepting = False
         self._idle = asyncio.Event()
@@ -51,7 +54,9 @@ class Batcher(Generic[T, R]):
         if self._loop is not None:
             raise RuntimeError("Batcher instances are single use")
         self._loop = asyncio.get_running_loop()
-        self._planner = Planner(self.limits, clock=self._loop.time)
+        if self._clock is None:
+            self._clock = self._loop
+        self._planner = Planner(self.limits, clock=self._clock.time)
         self._accepting = True
         return self
 
@@ -81,6 +86,7 @@ class Batcher(Generic[T, R]):
 
     def _pump(self) -> None:
         assert self._loop is not None
+        assert self._clock is not None
         self._scheduled = False
         if self._timer is not None:
             self._timer.cancel()
@@ -90,7 +96,7 @@ class Batcher(Generic[T, R]):
             if batch is None:
                 when = self._planner.next_wake()
                 if when is not None:
-                    self._timer = self._loop.call_at(when, self._wake)
+                    self._timer = self._clock.call_at(when, self._wake)
                 break
             task = self._loop.create_task(self._execute(batch))
             self._active.add(task)
