@@ -16,6 +16,10 @@ class BatchFailed(RuntimeError):
     """The backend failed or returned an invalid batch."""
 
 
+class Rejected(ValueError):
+    """A backend may return this in a single row's position to reject only that row."""
+
+
 class _Receipt(asyncio.Future[R]):
     """Free queued capacity synchronously, even before done callbacks can run."""
 
@@ -38,7 +42,7 @@ class Batcher(Generic[T, R]):
     """Accept independent requests and return one future per input."""
 
     def __init__(
-        self, run: Callable[[Batch[T]], Awaitable[Sequence[R]]], limits: Limits = Limits(),
+        self, run: Callable[[Batch[T]], Awaitable[Sequence[R | Rejected]]], limits: Limits = Limits(),
         *, clock: Clock | None = None,
     ):
         self.run = run
@@ -149,19 +153,27 @@ class Batcher(Generic[T, R]):
 
     async def _execute(self, batch: Batch[T]) -> None:
         try:
-            result = tuple(await self.run(batch))
+            raw = await self.run(batch)
+            if isinstance(raw, (bytes, str)) or not isinstance(raw, Sequence):
+                raise TypeError("Backend must return a sequence of rows")
+            result = tuple(raw)
             if len(result) != len(batch.rows):
                 raise ValueError("Wrong result count")
-        except Exception as exc:
+        except (Exception, asyncio.CancelledError) as exc:
             for row in batch.rows:
                 future = self._recipient(row)
                 if future is not None and not future.done():
-                    future.set_exception(BatchFailed(str(exc)))
+                    failure = BatchFailed(f"Backend failed with {type(exc).__name__}")
+                    failure.__cause__ = exc
+                    future.set_exception(failure)
             return
         for row, value in zip(batch.rows, result, strict=True):
             future = self._recipient(row)
             if future is not None and not future.done():
-                future.set_result(value)
+                if isinstance(value, Rejected):
+                    future.set_exception(value)
+                else:
+                    future.set_result(value)
 
     async def close(self) -> None:
         """Stop admission and flush partial queues before waiting for running calls."""
