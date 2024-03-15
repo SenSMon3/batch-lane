@@ -1,7 +1,8 @@
 """An event-loop adapter for the synchronous planning policy."""
 
 import asyncio
-from collections.abc import Awaitable, Callable, Hashable, Sequence
+from collections.abc import Awaitable, Callable, Hashable, Iterable, Sequence
+from itertools import islice
 from typing import Generic, Self, TypeVar
 
 from .clock import Clock, Timer
@@ -86,6 +87,27 @@ class Batcher(Generic[T, R]):
         self._idle.clear()
         self._wake()
         return future
+
+    async def map(
+        self, values: Iterable[T], *, shape: Callable[[T], Hashable],
+        tokens: Callable[[T], int], deadline: float | None = None,
+    ) -> list[R]:
+        """Return results in input order, admitting one bounded window at a time."""
+        iterator = iter(values)
+        output: list[R] = []
+        while window := list(islice(iterator, self.limits.max_pending)):
+            futures: list[asyncio.Future[R]] = []
+            try:
+                for value in window:
+                    futures.append(self.submit(
+                        value, shape=shape(value), tokens=tokens(value), deadline=deadline,
+                    ))
+                output.extend(await asyncio.gather(*futures))
+            except BaseException:
+                for future in futures:
+                    future.cancel()
+                raise
+        return output
 
     def _pop(self, row_id: int) -> _Receipt[R] | None:
         timer = self._deadlines.pop(row_id, None)
