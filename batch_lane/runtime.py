@@ -2,12 +2,14 @@
 
 import asyncio
 from collections.abc import Awaitable, Callable, Hashable, Iterable, Sequence
+from dataclasses import replace
 from itertools import islice
 from typing import Generic, Self, TypeVar
 
 from .clock import Clock, Timer
 from .limits import Limits
-from .planner import Batch, DeadlineExceeded, Planner, Row
+from .planner import Batch, DeadlineExceeded, Planner, QueueFull, Row
+from .stats import Stats
 
 T = TypeVar("T")
 R = TypeVar("R")
@@ -47,6 +49,7 @@ class Batcher(Generic[T, R]):
         *, clock: Clock | None = None,
     ):
         self.run = run
+        self._stats = Stats()
         self._clock = clock
         self.limits = limits
         self._planner: Planner[T]
@@ -73,13 +76,24 @@ class Batcher(Generic[T, R]):
     async def __aexit__(self, *_: object) -> None:
         await self.close()
 
+    def snapshot(self) -> Stats:
+        return replace(
+            self._stats, pending=len(self._planner) if self._loop else 0,
+            active_batches=len(self._active),
+        )
+
     def submit(
         self, value: T, *, shape: Hashable, tokens: int, deadline: float | None = None
     ) -> asyncio.Future[R]:
         if not self._accepting or self._loop is not asyncio.get_running_loop():
             raise RuntimeError("Use the active batcher on its owning event loop")
         assert self._clock is not None
-        row = self._planner.put(value, shape=shape, tokens=tokens, deadline=deadline)
+        try:
+            row = self._planner.put(value, shape=shape, tokens=tokens, deadline=deadline)
+        except QueueFull:
+            self._stats.overloaded += 1
+            raise
+        self._stats.accepted += 1
         future: _Receipt[R] = _Receipt(lambda: self._cancel(row.id))
         self._waiting[row.id] = future
         if deadline is not None:
@@ -119,6 +133,7 @@ class Batcher(Generic[T, R]):
         return future
 
     def _cancel(self, row_id: int) -> None:
+        self._stats.cancelled += 1
         self._planner.discard(row_id)
         self._pop(row_id)
         self._wake()
@@ -134,6 +149,7 @@ class Batcher(Generic[T, R]):
         self._planner.discard(row.id)
         future = self._pop(row.id)
         if future is not None and not future.done():
+            self._stats.expired += 1
             future.set_exception(DeadlineExceeded("Result deadline elapsed"))
         self._wake()
 
@@ -163,6 +179,9 @@ class Batcher(Generic[T, R]):
                 if when is not None:
                     self._timer = self._clock.call_at(when, self._wake)
                 break
+            self._stats.batches += 1
+            self._stats.useful_tokens += batch.useful_tokens
+            self._stats.padded_tokens += batch.padded_tokens
             task = self._loop.create_task(self._execute(batch))
             self._active.add(task)
             task.add_done_callback(self._finished)
@@ -182,19 +201,23 @@ class Batcher(Generic[T, R]):
             if len(result) != len(batch.rows):
                 raise ValueError("Wrong result count")
         except (Exception, asyncio.CancelledError) as exc:
+            self._stats.failed_batches += 1
             for row in batch.rows:
                 future = self._recipient(row)
                 if future is not None and not future.done():
                     failure = BatchFailed(f"Backend failed with {type(exc).__name__}")
                     failure.__cause__ = exc
+                    self._stats.failed += 1
                     future.set_exception(failure)
             return
         for row, value in zip(batch.rows, result, strict=True):
             future = self._recipient(row)
             if future is not None and not future.done():
                 if isinstance(value, Rejected):
+                    self._stats.failed += 1
                     future.set_exception(value)
                 else:
+                    self._stats.succeeded += 1
                     future.set_result(value)
 
     async def close(self) -> None:
