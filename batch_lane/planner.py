@@ -94,7 +94,7 @@ class Planner(Generic[T]):
     def put(
         self, value: T, *, shape: Hashable, tokens: int, deadline: float | None = None
     ) -> Row[T]:
-        if type(tokens) is not int or not 1 <= tokens <= self.limits.max_padded_tokens:
+        if type(tokens) is not int or not 1 <= tokens <= self.limits.max_padded_tokens:  # noqa: E721 - Reject bool and int subclasses.
             raise ValueError("tokens must be a positive count within the batch budget")
         now = self.clock()
         if deadline is not None:

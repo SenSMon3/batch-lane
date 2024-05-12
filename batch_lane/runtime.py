@@ -45,8 +45,7 @@ class Batcher(Generic[T, R]):
     """Accept independent requests and return one future per input."""
 
     def __init__(
-        self, run: Callable[[Batch[T]], Awaitable[Sequence[R | Rejected]]],
-        limits: Limits = Limits(),
+        self, run: Callable[[Batch[T]], Awaitable[Sequence[R | Rejected]]], limits: Limits = Limits(),
         *, clock: Clock | None = None,
     ):
         self.run = run
@@ -196,7 +195,7 @@ class Batcher(Generic[T, R]):
     async def _execute(self, batch: Batch[T]) -> None:
         try:
             raw = await self.run(batch)
-            if isinstance(raw, (bytes, str)) or not isinstance(raw, Sequence):
+            if isinstance(raw, bytes | str) or not isinstance(raw, Sequence):
                 raise TypeError("Backend must return a sequence of rows")
             result = tuple(raw)
             if len(result) != len(batch.rows):
