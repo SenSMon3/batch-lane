@@ -13,3 +13,5 @@ To record a CPU run, install the lab dependencies and run
 python -m pip install ".[lab]"
 python -m lab.benchmark --json measurements.json
 ```
+
+Open `docs/index.html` and choose `measurements.json`.

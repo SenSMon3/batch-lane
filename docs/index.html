@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0d0f15">
+  <meta name="description" content="Inspect real ONNX Runtime CPU traces from a Python microbatch scheduler. Compare throughput, padding and tail latency under two arrival patterns.">
+  <title>Batch Lane — CPU timing explorer</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="explorer.js" defer></script>
+</head>
+<body>
+<header class="shell bar">
+  <div class="wordmark"><img src="mark.svg" alt="" width="34" height="34">Batch Lane</div>
+  <nav><a href="#method">Method</a><a href="https://github.com/SenSMon3/batch-lane">GitHub ↗</a></nav>
+</header>
+<section class="shell" id="local-run">
+  <h1 data-cn="打开本机的 CPU 记录">Open a local CPU run</h1>
+  <p data-cn="在仓库根目录运行下面两条命令，再选择生成的文件。文件只在浏览器中读取。">Run these commands in the project root, then choose the file. It stays in your browser.</p>
+  <pre><code>python -m pip install ".[lab]"
+python -m lab.benchmark --json measurements.json</code></pre>
+  <label>measurements.json <input id="capture" type="file" accept=".json"></label>
+  <p id="bad-file" role="alert" hidden data-cn="请选择 lab.benchmark 生成的 JSON 文件。">Choose a JSON file from lab.benchmark.</p>
+  <noscript>Enable JavaScript to inspect the timeline.</noscript>
+</section>
+<main class="shell" hidden>
+  <div class="intro">
+    <div>
+      <p class="kicker">ONNX Runtime / CPU experiment</p>
+      <h1>How long should a batch wait?</h1>
+      <p>Compare three scheduling policies on one tiny graph. Select a run to inspect the actual time each request spent in the queue and in a model call.</p>
+    </div>
+    <div class="load" role="group" aria-label="Arrival pattern">
+      <button data-load="burst" aria-pressed="true">Burst <span>192 rows</span></button>
+      <button data-load="waves" aria-pressed="false">Waves <span>60 rows</span></button>
+    </div>
+  </div>
+  <section id="policies" aria-label="Select a batching policy"></section>
+  <section class="inspector" aria-label="Recorded timeline">
+    <div class="headline">
+      <div>
+        <h2>Request timeline</h2>
+        <p id="sample"></p>
+      </div>
+      <div class="legend">
+        <span>Queue</span><span>CPU call</span><span>Delivery</span>
+        <label><input id="shared" type="checkbox">Shared scale</label>
+      </div>
+    </div>
+    <div class="trace">
+      <div class="chart">
+        <div id="axis"></div>
+        <div id="lanes" role="group" aria-label="Select a sampled request"></div>
+      </div>
+      <aside>
+        <div class="stepper">
+          <button id="prev" aria-label="Previous request">−</button>
+          <h3 id="rowName"></h3>
+          <button id="next" aria-label="Next request">+</button>
+        </div>
+        <input id="selector" aria-label="Choose any request in the recording" type="range" min="1" step="1">
+        <div class="receipt" aria-live="polite">
+          <p class="latency" id="latency"></p>
+          <p class="caption">end to end</p>
+          <dl>
+            <div><dt>Queued</dt><dd id="wait"></dd></div>
+            <div><dt>CPU call</dt><dd id="run"></dd></div>
+            <div><dt>Delivery</dt><dd id="delivery"></dd></div>
+          </dl>
+          <p id="membership"></p>
+        </div>
+      </aside>
+    </div>
+    <div class="note"><strong id="headline"></strong><p id="insight"></p></div>
+  </section>
+  <details>
+    <summary>View all recorded trials</summary>
+    <div class="scroll"><table>
+      <thead><tr><th>Policy</th><th>Trial</th><th>Rows/s</th><th>p50 ms</th><th>p95 ms</th><th>Calls</th><th>Padding</th></tr></thead>
+      <tbody id="trials"></tbody>
+    </table></div>
+    <p>Highlighted trials have the median elapsed time for each policy. The timeline and summary use the same trial.</p>
+  </details>
+  <section id="method">
+    <div>
+      <p class="kicker">Method</p>
+      <h2>One graph, two arrival patterns.</h2>
+      <p>The graph computes a masked root mean square over variable-length float rows. Every score is checked against a scalar result. This measures Python scheduling, packing and CPU call overhead on one machine.</p>
+      <p id="environment"></p>
+    </div>
+    <div>
+      <p>A burst submits all 192 rows together. Waves target three rows every 3 ms. The OS may wake several waves together. The timeline uses observed arrival times. The wait setting controls eligibility, so a delayed event loop can exceed it.</p>
+      <pre><code>python -m pip install ".[lab]"
+python -m lab.benchmark --json measurements.json</code></pre>
+      <a href="https://github.com/SenSMon3/batch-lane/tree/main/lab">Read the experiment source ↗</a>
+    </div>
+  </section>
+</main>
+</body>
+</html>
