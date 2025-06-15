@@ -8,7 +8,10 @@ from lab.model import model_bytes  # noqa: E402
 
 
 def test_generated_model_ignores_nonzero_padding_on_cpu():
-    session = ort.InferenceSession(model_bytes(), providers=["CPUExecutionProvider"])
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = 1
+    options.inter_op_num_threads = 1
+    session = ort.InferenceSession(model_bytes(), options, providers=["CPUExecutionProvider"])
     assert session.get_providers() == ["CPUExecutionProvider"]
     features = np.array([[3, 4, 99], [-7, 99, 99]], dtype=np.float32)
     mask = np.array([[1, 1, 0], [1, 0, 0]], dtype=np.float32)
