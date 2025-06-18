@@ -26,7 +26,7 @@ class OnnxCPU(Generic[T, R]):
         decode: Callable[[np.ndarray], Sequence[R]],
         threads: int = 1,
     ):
-        if type(threads) is not int or threads < 1:  # noqa: E721 - Reject bool and int subclasses.
+        if type(threads) is not int or threads < 1:
             raise ValueError("threads must be a positive integer")
         options = ort.SessionOptions()
         options.intra_op_num_threads = threads

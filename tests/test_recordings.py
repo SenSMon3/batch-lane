@@ -19,7 +19,7 @@ def test_cpu_recording_round_trip(tmp_path, monkeypatch):
     source = output.read_text(encoding="utf-8").strip()
     prefix = "window.BATCH_LANE = "
     assert source.startswith(prefix) and source.endswith(";")
-    report = json.loads(source[len(prefix):-1])
+    report = json.loads(source[len(prefix) : -1])
     assert report == json.loads(raw.read_text(encoding="utf-8"))
     assert report["environment"]["provider"] == "CPUExecutionProvider"
     assert len(report["recordings"]) == 6

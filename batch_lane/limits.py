@@ -13,10 +13,13 @@ class Limits:
 
     def __post_init__(self) -> None:
         for field in (
-            "max_batch_size", "max_padded_tokens", "max_pending", "max_concurrent_batches"
+            "max_batch_size",
+            "max_padded_tokens",
+            "max_pending",
+            "max_concurrent_batches",
         ):
             value = getattr(self, field)
-            if type(value) is not int or value < 1:  # noqa: E721 - Reject bool and int subclasses.
+            if type(value) is not int or value < 1:
                 raise ValueError(f"{field} must be a positive integer")
         for field in ("max_wait_s", "deadline_margin_s"):
             value = getattr(self, field)

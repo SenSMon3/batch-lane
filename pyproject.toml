@@ -10,12 +10,15 @@ readme = "README.md"
 requires-python = ">=3.11"
 
 [project.optional-dependencies]
-dev = ["pytest>=8,<10", "ruff>=0.4,<0.5"]
-cpu = ["numpy>=1.26,<2", "onnxruntime>=1.17,<1.18"]
-lab = ["numpy>=1.26,<2", "onnxruntime>=1.17,<1.18", "onnx>=1.16,<1.17", "protobuf>=4.25,<5"]
+dev = ["pytest>=8,<10", "ruff>=0.9,<1"]
+cpu = ["numpy>=1.26,<3", "onnxruntime>=1.18,<2"]
+lab = ["numpy>=1.26,<3", "onnxruntime>=1.18,<2", "onnx>=1.17,<2", "protobuf>=6.31.1,<8"]
 
 [tool.setuptools]
 packages = ["batch_lane"]
+
+[tool.setuptools.package-data]
+batch_lane = ["py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

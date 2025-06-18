@@ -25,7 +25,9 @@ def feeds(batch: Batch[Features]) -> dict[str, np.ndarray]:
 
 
 def backend() -> OnnxCPU[Features, float]:
-    return OnnxCPU(model_bytes(), feeds=feeds, output="score", decode=lambda scores: scores.tolist())
+    return OnnxCPU(
+        model_bytes(), feeds=feeds, output="score", decode=lambda scores: scores.tolist()
+    )
 
 
 def reference(row: Features) -> float:
