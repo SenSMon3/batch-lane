@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import Awaitable, Callable, Hashable, Iterable, Sequence
 from dataclasses import replace
+from functools import partial
 from itertools import islice
 from typing import Generic, Self, TypeVar
 
@@ -197,12 +198,19 @@ class Batcher(Generic[T, R]):
             self._stats.padded_tokens += batch.padded_tokens
             task = self._loop.create_task(self._execute(batch))
             self._active.add(task)
-            task.add_done_callback(self._finished)
+            task.add_done_callback(partial(self._finished, batch))
         if not self._active and not self._planner:
             self._idle.set()
 
-    def _finished(self, task: asyncio.Task[None]) -> None:
+    def _finished(self, batch: Batch[T], task: asyncio.Task[None]) -> None:
         self._active.remove(task)
+        # A task cancelled before its first step cannot enter _execute's exception handler.
+        # Keep the batch in this callback so close() cannot leave orphaned receipts.
+        if task.cancelled():
+            for row in batch.rows:
+                receipt = self._waiting.get(row.id)
+                if receipt is not None:
+                    receipt.cancel("Worker cancelled before execution")
         self._wake()
 
     async def _execute(self, batch: Batch[T]) -> None:
