@@ -1,17 +1,49 @@
 # Batch Lane
 
-A standard-library scheduler for merging compatible inference requests.
+Batch Lane merges compatible inference requests on one asyncio loop. Each caller gets its own future. The scheduler limits batch size and padded token cost, rotates among ready shape queues and releases expired requests independently.
+
+[Local CPU timeline](docs/index.html) · [Scheduling rules](docs/policy.md) · [Benchmark method](docs/experiment.md)
+
+## Run without a model
+
+The core uses the Python 3.11+ standard library. From the repository root, run
 
 ```sh
-python -m pip install ".[dev]"
-python -m pytest
+python -m lab.stdlib
 ```
 
-To record a CPU run, install the lab dependencies and run
+To use the package elsewhere, install it with `python -m pip install .`. Supply an async backend that returns one result per row in batch order.
+
+```python
+import asyncio
+from batch_lane import Batcher, Limits
+
+async def score(batch):
+    return [sum(row) for row in batch.values]
+
+async def main():
+    limits = Limits(max_batch_size=8, max_padded_tokens=256, max_wait_s=0.003)
+    async with Batcher(score, limits) as engine:
+        rows = [[1, 2], [3], [4, 5, 6]]
+        results = await engine.map(rows, shape=lambda _: "sum", tokens=len)
+    print(results)  # [3, 3, 15]
+
+asyncio.run(main())
+```
+
+Use `engine.submit(value, shape=key, tokens=length, deadline=when)` for independent requests. Shape keys must identify compatible inputs. Deadlines use absolute event-loop time. A full queue raises `QueueFull` immediately. A cancelled or expired caller never interrupts another row in the same batch.
+
+## Try ONNX Runtime on CPU
 
 ```sh
-python -m pip install ".[lab]"
+python -m pip install ".[lab,dev]"
+python -m lab.example
 python -m lab.benchmark --json measurements.json
+python -m pytest -q
 ```
 
 Open `docs/index.html` and choose `measurements.json`.
+
+The lab generates a small masked RMS graph in memory and checks every result against a scalar calculation. It measures packing, Python scheduling and CPU call overhead on one machine. Timing depends on arrival patterns, hardware and OS timer resolution.
+
+For an existing ONNX graph, install `python -m pip install ".[cpu]"` and use [OnnxCPU](batch_lane/onnx_cpu.py) with your own input packer and output decoder. The [example adapter](lab/rows.py) shows how to build a length mask.
