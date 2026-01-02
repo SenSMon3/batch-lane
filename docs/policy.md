@@ -37,6 +37,6 @@ Deadlines are absolute `loop.time()` values. Expired rows raise `DeadlineExceede
 
 Return a sequence in the exact order of `batch.rows`. A `Rejected("reason")` value fails only that row. A raised exception or wrong result count fails every remaining row in that batch with `BatchFailed`. Later batches are independent. `map` uses bounded windows, preserves input order and cancels unfinished siblings if a window fails. For independent per-row errors, use `submit` and `gather(..., return_exceptions=True)`.
 
-`snapshot()` returns counts and a padding fraction without retaining input data. Counts apply to one instance. A queued cancellation excludes that row from compute accounting. An in-flight cancellation still counts its share of the dispatched padded batch.
+`snapshot()` returns counts and a padding fraction without retaining input data. Counts apply to one instance. `scheduled_batches` counts worker tasks created. `batches` counts actual backend calls. Before a worker starts, the scheduler removes cancelled and expired rows and recomputes padding. An empty batch makes no model call. Once inference starts, an in-flight cancellation still counts its share of the dispatched padded batch.
 
 For deterministic policy tests, instantiate `Planner(limits, clock=callable)` and drive `put`, `take`, `discard` and `next_wake` directly. Async tests can inject a clock implementing `time()` and `call_at()`. See [the manual clock](../tests/manual.py) and [deadline tests](../tests/test_clock.py).
