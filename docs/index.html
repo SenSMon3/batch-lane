@@ -5,15 +5,16 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#0d0f15">
   <meta name="description" content="Inspect real ONNX Runtime CPU traces from a Python microbatch scheduler. Compare throughput, padding and tail latency under two arrival patterns.">
-  <title>Batch Lane — CPU timing explorer</title>
+  <title data-cn="Batch Lane · CPU 推理耗时">Batch Lane — CPU timing explorer</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
+  <script defer src="locale.js"></script>
   <script src="explorer.js" defer></script>
 </head>
 <body>
 <header class="shell bar">
   <div class="wordmark"><img src="mark.svg" alt="" width="34" height="34">Batch Lane</div>
-  <nav><a href="#method">Method</a><a href="https://github.com/SenSMon3/batch-lane">GitHub ↗</a></nav>
+  <nav><a href="#notes" id="how" data-cn="实验方法">Method</a><a href="https://github.com/SenSMon3/batch-lane">GitHub ↗</a><button type="button" id="language" lang="zh-CN">中文</button></nav>
 </header>
 <section class="shell" id="local-run">
   <h1 data-cn="打开本机的 CPU 记录">Open a local CPU run</h1>
@@ -27,75 +28,134 @@ python -m lab.benchmark --json measurements.json</code></pre>
 <main class="shell" hidden>
   <div class="intro">
     <div>
-      <p class="kicker">ONNX Runtime / CPU experiment</p>
-      <h1>How long should a batch wait?</h1>
-      <p>Compare three scheduling policies on one tiny graph. Select a run to inspect the actual time each request spent in the queue and in a model call.</p>
+      <div>
+      <p class="kicker" data-cn="ONNX Runtime / CPU 实验">ONNX Runtime / CPU experiment</p>
+      <h1><span id="batchTitle"></span> <span id="batchEnd"></span></h1>
+      </div>
+    <div class="load" role="group" aria-label="Arrival pattern" data-cn-label="请求到达方式">
+      <button data-load="burst" aria-pressed="true"><b data-cn="同时到达">Burst</b> <span data-cn="192 行">192 rows</span></button>
+      <button data-load="waves" aria-pressed="false"><b data-cn="分波到达">Waves</b> <span data-cn="60 行">60 rows</span></button>
     </div>
-    <div class="load" role="group" aria-label="Arrival pattern">
-      <button data-load="burst" aria-pressed="true">Burst <span>192 rows</span></button>
-      <button data-load="waves" aria-pressed="false">Waves <span>60 rows</span></button>
     </div>
+<figure class="board" aria-label="Selected CPU call" data-cn-label="选中的 CPU 调用">
+  <div class="rail"><span id="rowsTitle"></span><span id="callTitle"></span><span id="outsTitle"></span></div>
+  <svg viewBox="0 0 952 282" fill="none" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+    <defs>
+      <pattern id="pads" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(32)">
+        <path d="M0 0v5" stroke="#ad98ff" stroke-width="1.8"/>
+      </pattern>
+      <pattern id="field" width="19" height="19" patternUnits="userSpaceOnUse">
+        <circle cx="1" cy="1" r=".9" fill="#a58ded" opacity=".23"/>
+      </pattern>
+      <radialGradient id="halo"><stop stop-color="#7a63fd" stop-opacity=".42"/><stop offset="1" stop-color="#6944d1" stop-opacity="0"/></radialGradient>
+      <radialGradient id="spark"><stop stop-color="white"/><stop offset=".17" stop-color="currentColor"/><stop offset=".45" stop-color="currentColor" stop-opacity=".42"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></radialGradient>
+      <linearGradient id="frame" x2="1" y2="1"><stop stop-color="#efeaff"/><stop offset=".28" stop-color="#b09aff"/><stop offset=".67" stop-color="#6357aa"/><stop offset="1" stop-color="#85dbfb"/></linearGradient>
+      <linearGradient id="die" x2=".35" y2="1"><stop stop-color="#423964"/><stop offset="1" stop-color="#19162a"/></linearGradient>
+      <linearGradient id="arc"><stop stop-color="#aa95ff"/><stop offset="1" stop-color="#78deff"/></linearGradient>
+      <g id="pins" stroke="#ada6dd" stroke-width="4">
+        <path d="M-35 51v11m14-11v11m14-11v11m14-11v11m14-11v11m14-11v11"/>
+      </g>
+      <g id="socket"><circle r="7" fill="#17142b" stroke="currentColor" stroke-width="1.25"/><circle r="3.4" fill="currentColor"/></g>
+      <g id="flash"><circle r="18" fill="url(#spark)"/><circle r="3.1" fill="white"/></g>
+    </defs>
+    <rect width="952" height="282" fill="url(#field)"/>
+    <ellipse id="energy" cx="476" cy="141" rx="265" ry="155" fill="url(#halo)"/>
+    <g transform="translate(476 141)">
+      <circle r="93" stroke="#998ad3" stroke-opacity=".29"/>
+      <circle r="119" stroke="#b09fff" stroke-width="4" stroke-dasharray="1 8.346" stroke-opacity=".21"/>
+      <circle id="orbit" r="107" stroke="url(#arc)" stroke-width="1.5" stroke-dasharray="30 70 2 10 110 114.15"/>
+      <path stroke="#b2a1f0" d="M0-126v13m0 226v13M-126 0h13m226 0h13"/>
+    </g>
+    <g id="wires"></g>
+    <g id="plugs" transform="translate(476 141)">
+      <use href="#pins"/><use href="#pins" transform="rotate(90)"/><use href="#pins" transform="rotate(180)"/><use href="#pins" transform="rotate(270)"/>
+      <rect x="-52" y="-52" width="104" height="104" rx="14" fill="url(#die)" stroke="url(#frame)" stroke-width="2.5"/>
+      <rect x="-42" y="-42" width="84" height="84" rx="7" stroke="#8d81bb" stroke-width="1.5" fill="#131124"/>
+      <circle cx="-34" cy="-33" r="2.5" fill="#a193cc"/>
+      <g id="matrix"></g>
+      <text y="34" text-anchor="middle" fill="#e1d9ff">ONNX</text>
+    </g>
+    <g id="relays"></g>
+    <g id="queueRows"></g>
+    <g id="signal" pointer-events="none"></g>
+  </svg>
+  <div class="rail foot"><span id="padCaption"></span><span id="action"></span><span id="sizeCaption"></span></div>
+  <figcaption>
+    <button type="button" id="motion"></button>
+    <label class="follow"><span id="targetRow"></span>
+      <input id="follow" aria-label="Trace one request" data-cn-label="追踪一条请求" min="1" type="range" step="1">
+    </label>
+    <button id="advance" type="button" data-cn="下一批 →">Next call →</button>
+  </figcaption>
+</figure>
   </div>
-  <section id="policies" aria-label="Select a batching policy"></section>
-  <section class="inspector" aria-label="Recorded timeline">
+  <section id="policies" aria-label="Select a batching policy" data-cn-label="选择批处理策略"></section>
+  <details id="times">
+    <summary data-cn="查看耗时与批次明细">Inspect timings and batch membership</summary>
+    <section class="inspector" aria-label="Recorded timeline" data-cn-label="实验时间轴">
     <div class="headline">
       <div>
-        <h2>Request timeline</h2>
+        <h2 data-cn="请求时间轴">Request timeline</h2>
         <p id="sample"></p>
       </div>
       <div class="legend">
-        <span>Queue</span><span>CPU call</span><span>Delivery</span>
-        <label><input id="shared" type="checkbox">Shared scale</label>
+        <span data-cn="排队">Queue</span><span data-cn="CPU 调用">CPU call</span><span data-cn="返回">Delivery</span>
+        <label><input id="shared" type="checkbox"><span data-cn="统一时间轴">Shared scale</span></label>
       </div>
     </div>
+    <p class="info" data-cn="选一种调度策略，看哪些请求共用一次 CPU 调用。橙色标出选中的行，斜线表示为对齐长度补上的空位。">Pick a policy to see which rows share a CPU call. Orange marks your row. Hatched slots are padding.</p>
     <div class="trace">
       <div class="chart">
         <div id="axis"></div>
-        <div id="lanes" role="group" aria-label="Select a sampled request"></div>
+        <div id="lanes" role="group" aria-label="Select a sampled request" data-cn-label="选择采样请求"></div>
       </div>
       <aside>
         <div class="stepper">
-          <button id="prev" aria-label="Previous request">−</button>
+          <button id="prev" aria-label="Previous request" data-cn-label="上一个请求">−</button>
           <h3 id="rowName"></h3>
-          <button id="next" aria-label="Next request">+</button>
+          <button id="next" aria-label="Next request" data-cn-label="下一个请求">+</button>
         </div>
-        <input id="selector" aria-label="Choose any request in the recording" type="range" min="1" step="1">
+        <input id="selector" aria-label="Choose any request in the recording" data-cn-label="选择一条请求" type="range" min="1" step="1">
         <div class="receipt" aria-live="polite">
           <p class="latency" id="latency"></p>
-          <p class="caption">end to end</p>
+          <p class="caption" data-cn="端到端耗时">end to end</p>
           <dl>
-            <div><dt>Queued</dt><dd id="wait"></dd></div>
-            <div><dt>CPU call</dt><dd id="run"></dd></div>
-            <div><dt>Delivery</dt><dd id="delivery"></dd></div>
+            <div><dt data-cn="排队">Queued</dt><dd id="wait"></dd></div>
+            <div><dt data-cn="CPU 调用">CPU call</dt><dd id="run"></dd></div>
+            <div><dt data-cn="返回">Delivery</dt><dd id="delivery"></dd></div>
           </dl>
           <p id="membership"></p>
         </div>
       </aside>
     </div>
     <div class="note"><strong id="headline"></strong><p id="insight"></p></div>
-  </section>
+    </section>
+  </details>
   <details>
-    <summary>View all recorded trials</summary>
+    <summary data-cn="展开全部实验记录">View all recorded trials</summary>
     <div class="scroll"><table>
-      <thead><tr><th>Policy</th><th>Trial</th><th>Rows/s</th><th>p50 ms</th><th>p95 ms</th><th>Calls</th><th>Padding</th></tr></thead>
+      <thead><tr><th data-cn="策略">Policy</th><th data-cn="轮次">Trial</th><th data-cn="行/秒">Rows/s</th><th>p50 ms</th><th>p95 ms</th><th data-cn="调用次数">Calls</th><th data-cn="填充占比">Padding</th></tr></thead>
       <tbody id="trials"></tbody>
     </table></div>
-    <p>Highlighted trials have the median elapsed time for each policy. The timeline and summary use the same trial.</p>
+    <p data-cn="高亮的是各策略总耗时居中的一轮，时间轴和上方统计均取自这轮实验。">Highlighted trials have the median elapsed time for each policy. The timeline and summary use the same trial.</p>
   </details>
-  <section id="method">
+  <details id="notes">
+    <summary data-cn="实验方法与复现命令">Method and reproduction steps</summary>
+    <section id="method">
     <div>
-      <p class="kicker">Method</p>
-      <h2>One graph, two arrival patterns.</h2>
-      <p>The graph computes a masked root mean square over variable-length float rows. Every score is checked against a scalar result. This measures Python scheduling, packing and CPU call overhead on one machine.</p>
+      <p class="kicker" data-cn="实验方法">Method</p>
+      <h2 data-cn="同一张计算图，两种请求节奏。">One graph, two arrival patterns.</h2>
+      <p data-cn="实验图对不同长度的浮点数组计算带掩码的均方根，逐行和标量算法的结果核对。记录包含这台机器上的 Python 调度、数据打包和 CPU 调用开销。">The graph computes a masked root mean square over variable-length float rows. Every score is checked against a scalar result. This measures Python scheduling, packing and CPU call overhead on one machine.</p>
       <p id="environment"></p>
     </div>
     <div>
-      <p>A burst submits all 192 rows together. Waves target three rows every 3 ms. The OS may wake several waves together. The timeline uses observed arrival times. The wait setting controls eligibility, so a delayed event loop can exceed it.</p>
+      <p data-cn="同时到达时，一次提交 192 行。分波到达时，计划每 3 毫秒提交 3 行，操作系统有时会在同一轮唤醒多组任务。时间轴按实际到达时间绘制。设置的等待时间决定何时可以发出批次，事件循环繁忙时实际等待可能更长。">A burst submits all 192 rows together. Waves target three rows every 3 ms. The OS may wake several waves together. The timeline uses observed arrival times. The wait setting controls eligibility, so a delayed event loop can exceed it.</p>
       <pre><code>python -m pip install ".[lab]"
 python -m lab.benchmark --json measurements.json</code></pre>
-      <a href="https://github.com/SenSMon3/batch-lane/tree/main/lab">Read the experiment source ↗</a>
+      <a href="https://github.com/SenSMon3/batch-lane/tree/main/lab" data-cn="查看实验源码 ↗">Read the experiment source ↗</a>
     </div>
-  </section>
+    </section>
+  </details>
 </main>
 </body>
 </html>
