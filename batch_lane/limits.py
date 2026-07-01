@@ -12,7 +12,12 @@ class Limits:
     max_concurrent_batches: int = 1
 
     def __post_init__(self) -> None:
-        for field in ("max_batch_size", "max_padded_tokens", "max_pending", "max_concurrent_batches"):
+        for field in (
+            "max_batch_size",
+            "max_padded_tokens",
+            "max_pending",
+            "max_concurrent_batches",
+        ):
             value = getattr(self, field)
             if type(value) is not int or value < 1:
                 raise ValueError(f"{field} must be a positive integer")

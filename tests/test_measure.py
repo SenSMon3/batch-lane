@@ -17,8 +17,12 @@ def test_summary_uses_first_admission_to_last_delivery_and_counts_padding():
         [Span(12, 13, 2, 3, "size")],
     )
     assert trial.summary() == {
-        "elapsedMs": 5, "rowsPerSecond": 400, "p50Ms": 4, "p95Ms": 4,
-        "calls": 1, "paddingPct": 33.33,
+        "elapsedMs": 5,
+        "rowsPerSecond": 400,
+        "p50Ms": 4,
+        "p95Ms": 4,
+        "calls": 1,
+        "paddingPct": 33.33,
     }
 
 

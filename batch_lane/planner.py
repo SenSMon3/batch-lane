@@ -74,7 +74,10 @@ def fit(rows: deque[Row[T]], limits: Limits) -> tuple[int, str | None]:
 
 class Planner(Generic[T]):
     def __init__(
-        self, limits: Limits = Limits(), *, clock: Callable[[], float] = monotonic,
+        self,
+        limits: Limits = Limits(),
+        *,
+        clock: Callable[[], float] = monotonic,
         on_expire: Callable[[Row[T]], None] | None = None,
     ):
         self.limits = limits
@@ -148,9 +151,13 @@ class Planner(Generic[T]):
             self.expire(now)
         for shape, queue in self._rows.items():
             length, reason = fit(queue, self.limits)
-            if reason is None and self._deadlines and any(
-                row.deadline is not None and row.deadline - self.limits.deadline_margin_s <= now
-                for row in queue
+            if (
+                reason is None
+                and self._deadlines
+                and any(
+                    row.deadline is not None and row.deadline - self.limits.deadline_margin_s <= now
+                    for row in queue
+                )
             ):
                 reason = "deadline"
             if reason is None and now >= queue[0].entered + self.limits.max_wait_s:

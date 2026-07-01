@@ -5,9 +5,15 @@ import pytest
 from batch_lane import Limits
 
 
-@pytest.mark.parametrize("field", [
-    "max_batch_size", "max_padded_tokens", "max_pending", "max_concurrent_batches",
-])
+@pytest.mark.parametrize(
+    "field",
+    [
+        "max_batch_size",
+        "max_padded_tokens",
+        "max_pending",
+        "max_concurrent_batches",
+    ],
+)
 @pytest.mark.parametrize("invalid", [0, -1, 0.5, True])
 def test_counts_must_be_positive_integers(field, invalid):
     with pytest.raises(ValueError, match=field):

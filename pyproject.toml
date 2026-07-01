@@ -17,6 +17,9 @@ lab = ["numpy>=1.26,<3", "onnxruntime>=1.18,<2", "onnx>=1.17,<2", "protobuf>=6.3
 [tool.setuptools]
 packages = ["batch_lane"]
 
+[tool.setuptools.package-data]
+batch_lane = ["py.typed"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 

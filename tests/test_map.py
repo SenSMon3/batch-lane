@@ -11,7 +11,9 @@ def test_ordered_map_handles_more_rows_than_queue_capacity():
         limits = Limits(max_pending=7, max_batch_size=3, max_wait_s=0)
         async with Batcher(double, limits) as engine:
             result = await engine.map(
-                iter(range(100)), shape=lambda n: n % 3, tokens=lambda n: n + 1,
+                iter(range(100)),
+                shape=lambda n: n % 3,
+                tokens=lambda n: n + 1,
             )
             assert result == list(range(0, 200, 2))
             assert await engine.map([], shape=str, tokens=int) == []

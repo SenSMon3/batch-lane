@@ -15,7 +15,7 @@ def test_published_statistics_recompute_from_the_selected_cpu_observations():
     source = Path("docs/results.js").read_text(encoding="utf-8").strip()
     prefix = "window.BATCH_LANE = "
     assert source.startswith(prefix) and source.endswith(";")
-    report = json.loads(source[len(prefix):-1])
+    report = json.loads(source[len(prefix) : -1])
     assert report["environment"]["provider"] == "CPUExecutionProvider"
     assert len(report["recordings"]) == 6
     for trace in report["recordings"]:
