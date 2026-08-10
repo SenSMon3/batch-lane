@@ -47,11 +47,14 @@ Use `engine.submit(value, shape=key, tokens=length, deadline=when)` for independ
 python -m pip install ".[lab,dev]"
 python -m lab.example
 python -m lab.benchmark --json measurements.json
+python -m lab.interruptions
 python -m pytest -q
 ```
 
 Open `docs/index.html` and choose `measurements.json`.
 
 The lab generates a small masked RMS graph in memory and checks every result against a scalar calculation. It measures packing, Python scheduling and CPU call overhead on one machine. Timing depends on arrival patterns, hardware and OS timer resolution.
+
+See [which rows still run after cancellation](docs/experiment.md#which-rows-still-get-computed).
 
 For an existing ONNX graph, install `python -m pip install ".[cpu]"` and use [OnnxCPU](batch_lane/onnx_cpu.py) with your own input packer and output decoder. The [example adapter](lab/rows.py) shows how to build a length mask.

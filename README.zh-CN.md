@@ -49,11 +49,14 @@ asyncio.run(main())
 python -m pip install ".[lab,dev]"
 python -m lab.example
 python -m lab.benchmark --json measurements.json
+python -m lab.interruptions
 python -m pytest -q
 ```
 
 打开 `docs/index.html`，选择刚生成的 `measurements.json`。
 
 实验在内存里生成一个小型 ONNX 计算图，用掩码算每行的均方根，再逐行和标量计算结果核对。耗时包含 Python 调度、输入打包和 CPU 调用。机器配置、系统计时精度和请求到达节奏都会影响结果。
+
+[取消请求后，哪些行还会送进模型？](docs/experiment.md#which-rows-still-get-computed)
 
 已有 ONNX 模型时，安装 `python -m pip install ".[cpu]"`，再给 [OnnxCPU](batch_lane/onnx_cpu.py) 提供输入打包和输出解码函数。[示例适配器](lab/rows.py)里有长度掩码的写法。
