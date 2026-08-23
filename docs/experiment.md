@@ -1,5 +1,7 @@
 # CPU experiment
 
+[简体中文](experiment.zh-CN.md) · [Interactive timeline](index.html)
+
 The lab builds a six-node ONNX graph in memory. Each row holds 8 to 64 floating-point values. The graph squares them, applies a padding mask, divides the sum by the valid length and takes a square root. A separate Python calculation checks every output using a relative tolerance of 1e-5 and absolute tolerance of 1e-6.
 
 ## Reproduce

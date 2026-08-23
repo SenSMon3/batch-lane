@@ -1,16 +1,12 @@
 # Batch Lane
 
-[English](README.md)
+Batch Lane 把输入形状兼容的 Python 异步请求合在一起，调一次模型，再把结果分给每个请求。取消其中一个请求，同批的其他请求仍会继续。
 
-Batch Lane 把可以一起计算的异步请求合成一批，交给模型一次处理。每个调用方都有自己的 `Future`，其中一条取消或超时，同批其他请求照常返回。
+## 等 8 毫秒，值得吗？
 
-<p align="center">
-  <a href="docs/index.html?lang=zh"><img src="docs/batching.svg" width="600" alt="16 条输入合成一个批次，只调用一次 ONNX Runtime。"></a>
-</p>
+先一次发出 192 行，再分波发出 60 行。比较两种情况下的调用次数和 p95 延迟。
 
-[追踪一次 CPU 调用](docs/index.html?lang=zh) · [调度规则](docs/policy.md) · [实验方法](docs/experiment.md)
-
-拖动橙色滑杆，跟着一条请求看它和谁一起进了模型。切换“同时到达”和“分波到达”，再比较立即组批和等 8 毫秒的差别。
+[交互时间轴](docs/index.html?lang=zh) · [实验方法](docs/experiment.zh-CN.md) · [调度规则](docs/policy.md) · [English](README.md)
 
 ## 不接模型，先跑一遍
 
@@ -57,6 +53,6 @@ python -m pytest -q
 
 实验在内存里生成一个小型 ONNX 计算图，用掩码算每行的均方根，再逐行和标量计算结果核对。耗时包含 Python 调度、输入打包和 CPU 调用。机器配置、系统计时精度和请求到达节奏都会影响结果。
 
-[取消请求后，哪些行还会送进模型？](docs/experiment.md#which-rows-still-get-computed)
+[取消请求后，哪些行还会送进模型？](docs/experiment.zh-CN.md#取消或超时后哪些行仍然会算)
 
 已有 ONNX 模型时，安装 `python -m pip install ".[cpu]"`，再给 [OnnxCPU](batch_lane/onnx_cpu.py) 提供输入打包和输出解码函数。[示例适配器](lab/rows.py)里有长度掩码的写法。

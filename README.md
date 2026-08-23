@@ -1,16 +1,12 @@
 # Batch Lane
 
-[简体中文](README.zh-CN.md)
+Batch compatible `asyncio` requests into a single inference call. Each caller gets its own result and can cancel without cancelling the other requests.
 
-Batch Lane groups compatible asyncio requests into one inference call. Each caller gets its own result and can cancel or time out independently.
+## Is it worth waiting 8 ms?
 
-<p align="center">
-  <a href="docs/index.html"><img src="docs/batching.svg" width="600" alt="Sixteen inputs share a single ONNX Runtime call."></a>
-</p>
+Compare 192 requests arriving together with 60 arriving in waves. Check how many calls waiting saves and how long the slowest requests wait.
 
-[Local CPU timeline](docs/index.html) · [Scheduling rules](docs/policy.md) · [Benchmark method](docs/experiment.md)
-
-Move the orange marker to follow one request. Switch between **Burst** and **Waves** to see when waiting for a batch helps.
+[Explore the timeline](docs/index.html) · [Benchmark method](docs/experiment.md) · [Scheduling rules](docs/policy.md) · [简体中文](README.zh-CN.md)
 
 ## Run without a model
 
