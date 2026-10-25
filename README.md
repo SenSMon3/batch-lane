@@ -54,3 +54,7 @@ The lab generates a small masked RMS graph in memory and checks every result aga
 See [which rows still run after cancellation](docs/experiment.md#which-rows-still-get-computed).
 
 For an existing ONNX graph, install `python -m pip install ".[cpu]"` and use [OnnxCPU](batch_lane/onnx_cpu.py) with your own input packer and output decoder. The [example adapter](lab/rows.py) shows how to build a length mask.
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md) applies to the original code. Commercial use outside its terms requires separate permission. See [NOTICE](NOTICE) for scope and attribution.

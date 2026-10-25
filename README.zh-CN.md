@@ -56,3 +56,7 @@ python -m pytest -q
 [取消请求后，哪些行还会送进模型？](docs/experiment.zh-CN.md#取消或超时后哪些行仍然会算)
 
 已有 ONNX 模型时，安装 `python -m pip install ".[cpu]"`，再给 [OnnxCPU](batch_lane/onnx_cpu.py) 提供输入打包和输出解码函数。[示例适配器](lab/rows.py)里有长度掩码的写法。
+
+## 许可
+
+原创代码采用 [PolyForm Noncommercial 1.0.0](LICENSE.md)。协议允许范围以外的商用需另行授权。适用范围和署名见 [NOTICE](NOTICE)。
