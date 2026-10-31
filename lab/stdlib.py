@@ -6,7 +6,7 @@ from batch_lane import Batch, Batcher, Limits
 
 
 async def infer(batch: Batch[str]) -> list[int]:
-    print(f"{batch.shape} · {batch.reason} · {len(batch.rows)} rows · {batch.padded_tokens} slots")
+    print(f"{batch.shape} | {batch.reason} | {len(batch.rows)} rows | {batch.padded_tokens} slots")
     await asyncio.sleep(0)
     return [len(text) for text in batch.values]
 

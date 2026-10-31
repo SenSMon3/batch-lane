@@ -1,0 +1,42 @@
+# CPU experiment
+
+The lab builds a six-node ONNX graph in memory. Each row holds 8 to 64 floating-point values. The graph squares them, applies a padding mask, divides the sum by the valid length and takes a square root. A separate Python calculation checks every output using a relative tolerance of 1e-5 and absolute tolerance of 1e-6.
+
+## Reproduce
+
+Run from the repository root in a virtual environment.
+
+```sh
+python -m pip install ".[lab]"
+python -m lab.benchmark --repeats 5 --json measurements.json
+```
+
+Use `--write docs/results.js` to refresh the [offline explorer](index.html). The file includes all summary rows and the selected trial's per-request timestamps. No model weights or external services are required.
+
+## Recorded observations
+
+One Windows AMD64 run used Python 3.13.9, NumPy 2.3.5, ONNX Runtime 1.32.0 and `CPUExecutionProvider` with one intra-op thread. Seed 417 fixes the feature rows. The same session handled each workload after a 64-row warmup. Three policies rotated in order across five trials. Each table row uses the complete trial with median elapsed time.
+
+| Workload | Policy | Calls | Rows/s | p50 ms | p95 ms | Padding |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Burst | One by one | 192 | 6,703.5 | 14.626 | 26.685 | 0% |
+| Burst | Pack now | 12 | 56,648.9 | 1.950 | 2.965 | 41.74% |
+| Burst | Wait 8 ms | 12 | 51,463.5 | 2.270 | 3.333 | 41.74% |
+| Waves | One by one | 60 | 951.6 | 1.577 | 2.679 | 0% |
+| Waves | Pack now | 10 | 967.7 | 0.783 | 1.086 | 38.80% |
+| Waves | Wait 8 ms | 5 | 788.8 | 15.851 | 16.218 | 41.34% |
+
+Burst submits all 192 requests in one loop turn. Waves target three rows every 3 ms for 60 rows. Timer resolution and other activity affect actual arrival times. Multiple waves can arrive together, and an 8 ms wait setting can lead to longer observed delays. The explorer plots observed times.
+
+The baseline uses the same scheduler and thread offload with a one-row limit. Both packing policies allow 16 rows and 1,024 padded slots per call. When the backlog already fills every batch, both policies can run immediately. Differences in that case reflect run variation. For sparse arrivals, the window trades response latency for fewer calls.
+
+## Reading the timeline
+
+- Queue time runs from submission to entry into the backend coroutine.
+- CPU call time includes thread-pool scheduling, input packing, ONNX Runtime and output decoding.
+- Delivery time runs from backend return to the future's completion callback.
+- Throughput divides all completed rows by the interval from first submission to last callback. It includes arrival gaps. Tail latency uses nearest rank. Padding measures unused input positions after packing.
+
+These numbers describe a tiny CPU graph and local scheduling overhead. They do not predict model-server capacity, accelerator speed or large-model throughput.
+
+The implementation uses [ONNX graph helpers](https://onnx.ai/onnx/api/helper.html), [ONNX Runtime InferenceSession](https://onnxruntime.ai/docs/api/python/api_summary.html#inferencesession) and [asyncio.to_thread](https://docs.python.org/3.11/library/asyncio-task.html#running-in-threads).
