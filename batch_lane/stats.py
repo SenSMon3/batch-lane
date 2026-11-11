@@ -9,6 +9,7 @@ class Stats:
     overloaded: int = 0
     pending: int = 0
     active_batches: int = 0
+    scheduled_batches: int = 0
     batches: int = 0
     failed_batches: int = 0
     succeeded: int = 0

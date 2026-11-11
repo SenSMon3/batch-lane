@@ -193,9 +193,7 @@ class Batcher(Generic[T, R]):
                 if when is not None:
                     self._timer = self._clock.call_at(when, self._wake)
                 break
-            self._stats.batches += 1
-            self._stats.useful_tokens += batch.useful_tokens
-            self._stats.padded_tokens += batch.padded_tokens
+            self._stats.scheduled_batches += 1
             task = self._loop.create_task(self._execute(batch))
             self._active.add(task)
             task.add_done_callback(partial(self._finished, batch))
@@ -214,6 +212,24 @@ class Batcher(Generic[T, R]):
         self._wake()
 
     async def _execute(self, batch: Batch[T]) -> None:
+        # call_soon callbacks can withdraw or expire rows after planning but before entry.
+        # Repack once here. Once the backend starts, positions must remain stable.
+        assert self._clock is not None
+        now = self._clock.time()
+        live: list[Row[T]] = []
+        for row in batch.rows:
+            if row.deadline is not None and now >= row.deadline:
+                self._expire(row)
+            receipt = self._waiting.get(row.id)
+            if receipt is not None and not receipt.done():
+                live.append(row)
+        if not live:
+            return
+        if len(live) < len(batch.rows):
+            batch = replace(batch, rows=tuple(live))
+        self._stats.batches += 1
+        self._stats.useful_tokens += batch.useful_tokens
+        self._stats.padded_tokens += batch.padded_tokens
         try:
             raw = await self.run(batch)
             if isinstance(raw, bytes | str) or not isinstance(raw, Sequence):
