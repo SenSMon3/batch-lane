@@ -2,10 +2,12 @@
 
 import asyncio
 from collections.abc import Awaitable, Callable, Hashable, Iterable, Sequence
+from contextvars import ContextVar
 from dataclasses import replace
 from functools import partial
 from itertools import islice
 from typing import Generic, Self, TypeVar
+from weakref import ReferenceType, ref
 
 from .clock import Clock, Timer
 from .limits import Limits
@@ -60,6 +62,10 @@ class Batcher(Generic[T, R]):
         self._waiting: dict[int, _Receipt[R]] = {}
         self._deadlines: dict[int, Timer] = {}
         self._active: set[asyncio.Task[None]] = set()
+        # Child tasks inherit the worker for this engine without keeping it alive.
+        self._worker: ContextVar[ReferenceType[asyncio.Task[None]] | None] = ContextVar(
+            "batch_lane_worker", default=None
+        )
         self._loop: asyncio.AbstractEventLoop | None = None
         self._timer: Timer | None = None
         self._scheduled = False
@@ -230,6 +236,10 @@ class Batcher(Generic[T, R]):
         self._stats.batches += 1
         self._stats.useful_tokens += batch.useful_tokens
         self._stats.padded_tokens += batch.padded_tokens
+        # With eager execution, the backend can start before _pump registers its task.
+        worker = asyncio.current_task()
+        assert worker is not None
+        token = self._worker.set(ref(worker))
         try:
             raw = await self.run(batch)
             if isinstance(raw, bytes | str) or not isinstance(raw, Sequence):
@@ -247,6 +257,8 @@ class Batcher(Generic[T, R]):
                     self._stats.failed += 1
                     future.set_exception(failure)
             return
+        finally:
+            self._worker.reset(token)
         for row, value in zip(batch.rows, result, strict=True):
             future = self._recipient(row)
             if future is not None and not future.done():
@@ -258,8 +270,15 @@ class Batcher(Generic[T, R]):
                     future.set_result(value)
 
     async def close(self) -> None:
-        """Stop admission and flush partial queues before waiting for running calls."""
+        """Drain from the owning loop, outside a running backend and its child tasks."""
+        if self._loop is None:
+            return
+        if self._loop is not asyncio.get_running_loop():
+            raise RuntimeError("Close the batcher on its owning event loop")
+        origin = self._worker.get()
+        worker = origin() if origin is not None else None
+        if worker is not None and not worker.done():
+            raise RuntimeError("A backend cannot wait for its own batcher to close")
         self._accepting = False
-        if self._loop is not None:
-            self._wake()
-            await self._idle.wait()
+        self._wake()
+        await self._idle.wait()
