@@ -15,16 +15,16 @@ Use `--write docs/results.js` to refresh the [offline explorer](index.html). The
 
 ## Recorded observations
 
-One Windows AMD64 run used Python 3.13.9, NumPy 2.3.5, ONNX Runtime 1.32.0 and `CPUExecutionProvider` with one intra-op thread. Seed 417 fixes the feature rows. The same session handled each workload after a 64-row warmup. Three policies rotated in order across five trials. Each table row uses the complete trial with median elapsed time.
+The [published capture](results.js) was recorded at revision `0fad049` on Windows AMD64 with Python 3.13.9, NumPy 2.3.5, ONNX Runtime 1.32.0 and `CPUExecutionProvider` with one intra-op thread. Seed 417 fixes the feature rows. The same session handled each workload after a 64-row warmup. Three policies rotated in order across five trials. Each table row uses the complete trial with median elapsed time. This workload has no cancellations or request deadlines.
 
 | Workload | Policy | Calls | Rows/s | p50 ms | p95 ms | Padding |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Burst | One by one | 192 | 6,703.5 | 14.626 | 26.685 | 0% |
-| Burst | Pack now | 12 | 56,648.9 | 1.950 | 2.965 | 41.74% |
-| Burst | Wait 8 ms | 12 | 51,463.5 | 2.270 | 3.333 | 41.74% |
-| Waves | One by one | 60 | 951.6 | 1.577 | 2.679 | 0% |
-| Waves | Pack now | 10 | 967.7 | 0.783 | 1.086 | 38.80% |
-| Waves | Wait 8 ms | 5 | 788.8 | 15.851 | 16.218 | 41.34% |
+| Burst | One by one | 192 | 6,703.5 | 14.6260 | 26.6845 | 0% |
+| Burst | Pack now | 12 | 56,648.9 | 1.9502 | 2.9652 | 41.74% |
+| Burst | Wait 8 ms | 12 | 51,463.5 | 2.2698 | 3.3333 | 41.74% |
+| Waves | One by one | 60 | 951.6 | 1.5765 | 2.6789 | 0% |
+| Waves | Pack now | 10 | 967.7 | 0.7825 | 1.0855 | 38.80% |
+| Waves | Wait 8 ms | 5 | 788.8 | 15.8508 | 16.2180 | 41.34% |
 
 Burst submits all 192 requests in one loop turn. Waves target three rows every 3 ms for 60 rows. Timer resolution and other activity affect actual arrival times. Multiple waves can arrive together, and an 8 ms wait setting can lead to longer observed delays. The explorer plots observed times.
 
