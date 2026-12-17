@@ -15,7 +15,7 @@ Use `--write docs/results.js` to refresh the [offline explorer](index.html). The
 
 ## Recorded observations
 
-The [published capture](results.js) was recorded at revision `0fad049` on Windows AMD64 with Python 3.13.9, NumPy 2.3.5, ONNX Runtime 1.32.0 and `CPUExecutionProvider` with one intra-op thread. Seed 417 fixes the feature rows. The same session handled each workload after a 64-row warmup. Three policies rotated in order across five trials. Each table row uses the complete trial with median elapsed time. This workload has no cancellations or request deadlines.
+The [published capture](results.js) was recorded at the source tree listed below on Windows AMD64 with Python 3.13.9, NumPy 2.3.5, ONNX Runtime 1.32.0 and `CPUExecutionProvider` with one intra-op thread. Seed 417 fixes the feature rows. The same session handled each workload after a 64-row warmup. Three policies rotated in order across five trials. Each table row uses the complete trial with median elapsed time. This workload has no cancellations or request deadlines.
 
 | Workload | Policy | Calls | Rows/s | p50 ms | p95 ms | Padding |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -40,3 +40,11 @@ The baseline uses the same scheduler and thread offload with a one-row limit. Bo
 These numbers describe a tiny CPU graph and local scheduling overhead. They do not predict model-server capacity, accelerator speed or large-model throughput.
 
 The implementation uses [ONNX graph helpers](https://onnx.ai/onnx/api/helper.html), [ONNX Runtime InferenceSession](https://onnxruntime.ai/docs/api/python/api_summary.html#inferencesession) and [asyncio.to_thread](https://docs.python.org/3.11/library/asyncio-task.html#running-in-threads).
+
+### Reproduce the original source tree
+
+The recording predates two cancellation fixes. The input contains no cancellations or deadlines. To inspect the exact benchmark code, match the tree ID in the right column of the Git log and use the commit on the left in a separate checkout.
+
+```sh
+git log --format='%H %T' --all | grep 04aba8cac56ca58e332ba294c0c9b767ddf1746c
+```
