@@ -1,8 +1,16 @@
 # Batch Lane
 
-Batch Lane merges compatible inference requests on one asyncio loop. Each caller gets its own future. The scheduler limits batch size and padded token cost, rotates among ready shape queues and releases expired requests independently.
+[简体中文](README.zh-CN.md)
+
+Batch Lane groups compatible asyncio requests into one inference call. Each caller gets its own result and can cancel or time out independently.
+
+<p align="center">
+  <a href="https://sensmon3.github.io/batch-lane/"><img src="docs/batching.svg" width="600" alt="Sixteen inputs share a single ONNX Runtime call."></a>
+</p>
 
 [Explore the recorded CPU timelines](https://sensmon3.github.io/batch-lane/) · [Scheduling rules](docs/policy.md) · [Benchmark method](docs/experiment.md)
+
+Move the orange marker to follow one request. Switch between **Burst** and **Waves** to see when waiting for a batch helps.
 
 ## Run without a model
 
@@ -31,7 +39,7 @@ async def main():
 asyncio.run(main())
 ```
 
-Use `engine.submit(value, shape=key, tokens=length, deadline=when)` for independent requests. Shape keys must identify compatible inputs. Deadlines use absolute event-loop time. A full queue raises `QueueFull` immediately. A cancelled or expired caller never interrupts another row in the same batch.
+Use `engine.submit(value, shape=key, tokens=length, deadline=when)` for independent requests. Shape keys must identify compatible inputs. The scheduler rotates among ready shapes and caps both batch size and padded token cost. Deadlines use absolute event-loop time. A full queue raises `QueueFull` immediately. A cancelled or expired caller never interrupts another row in the same batch.
 
 ## Try ONNX Runtime on CPU
 
