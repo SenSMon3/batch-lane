@@ -1,5 +1,6 @@
 import json
 from collections import Counter
+from pathlib import Path
 
 import pytest
 
@@ -7,20 +8,14 @@ pytest.importorskip("numpy")
 pytest.importorskip("onnx")
 pytest.importorskip("onnxruntime")
 
-from lab.benchmark import main  # noqa: E402
 from lab.measure import Observation, Span, Trial  # noqa: E402
 
 
-def test_cpu_recording_round_trip(tmp_path, monkeypatch):
-    output = tmp_path / "docs" / "results.js"
-    raw = tmp_path / "measurements.json"
-    monkeypatch.setattr("sys.argv", ["lab.benchmark", "--write", str(output), "--json", str(raw)])
-    main()
-    source = output.read_text(encoding="utf-8").strip()
+def test_published_statistics_recompute_from_the_selected_cpu_observations():
+    source = Path("docs/results.js").read_text(encoding="utf-8").strip()
     prefix = "window.BATCH_LANE = "
     assert source.startswith(prefix) and source.endswith(";")
     report = json.loads(source[len(prefix) : -1])
-    assert report == json.loads(raw.read_text(encoding="utf-8"))
     assert report["environment"]["provider"] == "CPUExecutionProvider"
     assert len(report["recordings"]) == 6
     for trace in report["recordings"]:

@@ -1,0 +1,60 @@
+{
+  "scenario": "Hold a dispatched batch until three callers pass their deadline.",
+  "controlled_hold": true,
+  "cancelled": [
+    1,
+    5,
+    8,
+    11,
+    17,
+    20
+  ],
+  "deadlines": [
+    2,
+    10,
+    16
+  ],
+  "onnx_calls": [
+    [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    [
+      9,
+      12,
+      13,
+      14,
+      15,
+      18,
+      19,
+      21
+    ],
+    [
+      22,
+      23
+    ]
+  ],
+  "max_abs_error": 3.12022841342241e-07,
+  "stats": {
+    "accepted": 24,
+    "overloaded": 0,
+    "pending": 0,
+    "active_batches": 0,
+    "scheduled_batches": 3,
+    "batches": 3,
+    "failed_batches": 0,
+    "succeeded": 15,
+    "failed": 0,
+    "cancelled": 6,
+    "expired": 3,
+    "padded_tokens": 72,
+    "useful_tokens": 72
+  },
+  "outstanding": 0
+}

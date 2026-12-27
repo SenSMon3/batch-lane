@@ -1,22 +1,8 @@
 # Batch Lane
 
-Batch compatible `asyncio` requests into a single inference call. Each caller gets its own result and can cancel without cancelling the other requests.
+Dynamic batching for Python `asyncio`. Give `Batcher` an async function that takes a batch and returns one result per row, in order.
 
-## Is it worth waiting 8 ms?
-
-Compare 192 requests arriving together with 60 arriving in waves. Check how many calls waiting saves and how long the slowest requests wait.
-
-[Explore the timeline](docs/index.html) · [Benchmark method](docs/experiment.md) · [Scheduling rules](docs/policy.md) · [简体中文](README.zh-CN.md)
-
-## Run without a model
-
-The core uses the Python 3.11+ standard library. From the repository root, run
-
-```sh
-python -m lab.stdlib
-```
-
-To use the package elsewhere, install it with `python -m pip install .`. Supply an async backend that returns one result per row in batch order.
+[简体中文](README.zh-CN.md) · [Interactive timeline](https://sensmon3.github.io/batch-lane/) · [Scheduling rules](docs/policy.md)
 
 ```python
 import asyncio
@@ -35,25 +21,50 @@ async def main():
 asyncio.run(main())
 ```
 
-Use `engine.submit(value, shape=key, tokens=length, deadline=when)` for independent requests. Shape keys must identify compatible inputs. The scheduler rotates among ready shapes and caps both batch size and padded token cost. Deadlines use absolute event-loop time. A full queue raises `QueueFull` immediately. A cancelled or expired caller never interrupts another row in the same batch.
+Run this from the checkout with Python 3.11+ or install the package with `python -m pip install .`. The core uses only the standard library.
 
-## Try ONNX Runtime on CPU
+For independent callers, use `engine.submit(value, shape=key, tokens=length, deadline=when)`. It returns a future. Submit the requests before awaiting them so they can share a batch.
+
+- Give inputs the same `shape` key only if the backend can process them together. Include the model and dtype when those can differ.
+- The scheduler rotates through ready shapes. It limits both the number of rows and the token count after padding.
+- `deadline` is an absolute time on the event loop's clock. A full queue raises `QueueFull` immediately.
+
+## Inspect a batch
+
+```sh
+python -m lab.stdlib
+```
+
+This example submits English, Spanish and English text in that order. The two English strings share a call. The Spanish string runs separately. The caller still gets `[3, 6, 5]` in submission order.
+
+Each caller can cancel independently. Cancelling a queued row can save work. Once the backend has taken a batch, the other rows keep running. In the [cancellation test](docs/experiment.md#which-rows-still-get-computed), six callers cancelled and three timed out. Three of those nine rows still ran on the CPU.
+
+## ONNX Runtime
+
+For an existing graph, run `python -m pip install ".[cpu]"`. Supply [OnnxCPU](batch_lane/onnx_cpu.py) with an input packer and an output decoder. [lab/rows.py](lab/rows.py) builds a length mask for variable-length input.
+
+To run the benchmark, install the lab dependencies. The lab builds a small masked RMS graph in memory and checks each result against a scalar calculation.
 
 ```sh
 python -m pip install ".[lab,dev]"
 python -m lab.example
-python -m lab.benchmark --json measurements.json
+python -m lab.benchmark
 python -m lab.interruptions
 python -m pytest -q
 ```
 
-Open `docs/index.html` and choose `measurements.json`.
+### CPU timings
 
-The lab generates a small masked RMS graph in memory and checks every result against a scalar calculation. It measures packing, Python scheduling and CPU call overhead on one machine. Timing depends on arrival patterns, hardware and OS timer resolution.
+[One Windows run](docs/experiment.md), with the same ONNX Runtime session and a limit of 16 rows per batch. Times include Python scheduling, packing and inference.
 
-See [which rows still run after cancellation](docs/experiment.md#which-rows-still-get-computed).
+| Arrival pattern | Max wait | Calls | p95 latency |
+| --- | ---: | ---: | ---: |
+| 60 rows in waves | 0 ms | 9 | 0.98 ms |
+| 60 rows in waves | 8 ms | 5 | 16.94 ms |
+| 192 rows at once | 0 ms | 12 | 3.31 ms |
+| 192 rows at once | 8 ms | 12 | 3.45 ms |
 
-For an existing ONNX graph, install `python -m pip install ".[cpu]"` and use [OnnxCPU](batch_lane/onnx_cpu.py) with your own input packer and output decoder. The [example adapter](lab/rows.py) shows how to build a length mask.
+With all 192 rows already queued, every batch was full. Waiting only reduced the call count for staggered arrivals. The 8 ms setting limits how long the scheduler waits for more rows. The OS can wake it later, and the backend still has to run.
 
 ## License
 

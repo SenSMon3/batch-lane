@@ -1,7 +1,6 @@
 import asyncio
 import json
-import subprocess
-import sys
+from pathlib import Path
 
 import pytest
 
@@ -14,8 +13,7 @@ from lab.interruptions import run  # noqa: E402
 
 def test_interrupted_rows_keep_their_slots_only_after_dispatch():
     actual = asyncio.run(run())
-    output = subprocess.check_output([sys.executable, "-m", "lab.interruptions"], text=True)
-    recorded = json.loads(output)
+    recorded = json.loads(Path("docs/interruptions.json").read_text(encoding="utf-8"))
     for trace in (actual, recorded):
         assert trace["outstanding"] == 0
         assert trace["max_abs_error"] < 1e-5

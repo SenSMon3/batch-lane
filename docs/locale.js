@@ -44,6 +44,7 @@ const locale = (() => {
 function illustration(button, draw, duration = 8000) {
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
   let running = !reduce.matches;
+  let visible = true;
   let phase = running ? 0 : 1;
   let handle = 0, origin = 0;
   function tick(now) {
@@ -58,7 +59,7 @@ function illustration(button, draw, duration = 8000) {
     button.textContent = action;
     button.setAttribute("aria-label", action + locale.text(" animation", "动画"));
     draw(phase);
-    if (running && !document.hidden) {
+    if (running && visible && !document.hidden) {
       origin = performance.now() - phase * duration;
       handle = requestAnimationFrame(tick);
     }
@@ -83,6 +84,10 @@ function illustration(button, draw, duration = 8000) {
       update();
     },
     seek,
+    setVisible(show) {
+      visible = show;
+      update();
+    },
     refresh: update
   };
 }

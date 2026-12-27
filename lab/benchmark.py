@@ -82,7 +82,6 @@ def main() -> None:
         args.json.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     if args.write:
         data = json.dumps(report, separators=(",", ":"))
-        args.write.parent.mkdir(parents=True, exist_ok=True)
         args.write.write_text(f"window.BATCH_LANE = {data};\n", encoding="utf-8", newline="\n")
 
 

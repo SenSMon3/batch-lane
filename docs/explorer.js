@@ -1,32 +1,7 @@
 "use strict";
 
-document.getElementById("capture").addEventListener("change", async event => {
-  const file = event.target.files[0];
-  if (!file) return;
-  const main = document.querySelector("main");
-  try {
-    const data = JSON.parse(await file.text());
-    if (data.environment.provider !== "CPUExecutionProvider" || data.recordings.length !== 6) {
-      throw Error("Choose a CPU benchmark report");
-    }
-    for (const load of ["burst", "waves"]) {
-      for (const policy of ["single", "immediate", "window"]) {
-        const run = data.recordings.find(r => r.load.name === load && r.policy.name === policy);
-        if (!run?.runs[run.selected] || !run.rows.length || !run.spans.length) throw Error();
-      }
-    }
-    main.hidden = false;
-    inspect(data);
-    document.getElementById("local-run").hidden = true;
-  } catch {
-    main.hidden = true;
-    document.getElementById("bad-file").hidden = false;
-    event.target.value = "";
-  }
-});
-
-function inspect(data) {
 const $ = id => document.getElementById(id);
+const data = window.BATCH_LANE;
 const labels = () => locale.zh
   ? {single:"逐行调用", immediate:"立即组批", window:"等 8 毫秒"}
   : {single:"One by one", immediate:"Pack now", window:"Wait 8 ms"};
@@ -325,21 +300,23 @@ function selectTrace() {
   $("selector").max = trace.rows.length;
   describe();
   selectRow(rowIndex);
+  document.dispatchEvent(new Event("policychange"));
 }
 
 function selectLoad(pattern) {
   load = pattern;
   rowIndex = 0;
   set = data.recordings.filter(entry => entry.load.name === pattern);
-  document.querySelectorAll("[data-load]").forEach(b => {
+  document.querySelectorAll("button[data-load]").forEach(b => {
     b.setAttribute("aria-pressed", String(b.dataset.load === load));
   });
   fillPolicies();
   fillTrials();
   selectTrace();
+  document.dispatchEvent(new Event("workloadchange"));
 }
 
-document.querySelectorAll("[data-load]").forEach(b => b.addEventListener("click", () => selectLoad(b.dataset.load)));
+document.querySelectorAll("button[data-load]").forEach(b => b.addEventListener("click", () => selectLoad(b.dataset.load)));
 $("selector").addEventListener("input", () => selectRow(Number($("selector").value) - 1));
 $("prev").addEventListener("click", () => selectRow(rowIndex - 1));
 $("next").addEventListener("click", () => selectRow(rowIndex + 1));
@@ -358,4 +335,3 @@ document.addEventListener("languagechange",()=>{
 });
 describeEnvironment();
 selectLoad(load);
-}

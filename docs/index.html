@@ -7,9 +7,12 @@
   <meta name="description" content="Inspect real ONNX Runtime CPU traces from a Python microbatch scheduler. Compare throughput, padding and tail latency under two arrival patterns.">
   <title data-cn="Batch Lane · CPU 推理耗时">Batch Lane — CPU timing explorer</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css">
-  <script defer src="locale.js"></script>
-  <script src="explorer.js" defer></script>
+  <link rel="stylesheet" href="style.css?v=2">
+  <link rel="stylesheet" href="race.css">
+  <script src="results.js" defer></script>
+  <script defer src="locale.js?v=2"></script>
+  <script src="explorer.js?v=2" defer></script>
+  <script src="race.js" defer></script>
 </head>
 <body>
 <header class="shell bar">
@@ -58,28 +61,44 @@
   </div>
   <nav><a href="#notes" id="how" data-cn="实验方法">Method</a><a href="https://github.com/SenSMon3/batch-lane">GitHub ↗</a><button type="button" id="language" lang="zh-CN">中文</button></nav>
 </header>
-<section class="shell" id="local-run">
-  <h1 data-cn="打开本机的 CPU 记录">Open a local CPU run</h1>
-  <p data-cn="在仓库根目录运行下面两条命令，再选择生成的文件。文件只在浏览器中读取。">Run these commands in the project root, then choose the file. It stays in your browser.</p>
-  <pre><code>python -m pip install ".[lab]"
-python -m lab.benchmark --json measurements.json</code></pre>
-  <label>measurements.json <input id="capture" type="file" accept=".json"></label>
-  <p id="bad-file" role="alert" hidden data-cn="请选择 lab.benchmark 生成的 JSON 文件。">Choose a JSON file from lab.benchmark.</p>
-  <noscript>Enable JavaScript to inspect the timeline.</noscript>
-</section>
-<main class="shell" hidden>
+<main class="shell">
   <div class="intro">
     <div>
       <div>
       <p class="kicker" data-cn="ONNX Runtime / CPU 实验">ONNX Runtime / CPU experiment</p>
-      <h1><span id="batchTitle"></span> <span id="batchEnd"></span></h1>
+      <h1 id="oneTitle"><span id="batchTitle"></span> <span id="batchEnd"></span></h1>
+      <h1 id="raceTitle" hidden><span id="sizeTitle"></span> <span data-cn="三种跑法。">Three ways to run.</span></h1>
       </div>
     <div class="load" role="group" aria-label="Arrival pattern" data-cn-label="请求到达方式">
       <button data-load="burst" aria-pressed="true"><b data-cn="同时到达">Burst</b> <span data-cn="192 行">192 rows</span></button>
       <button data-load="waves" aria-pressed="false"><b data-cn="分波到达">Waves</b> <span data-cn="60 行">60 rows</span></button>
     </div>
     </div>
-<figure class="board" aria-label="Selected CPU call" data-cn-label="选中的 CPU 调用">
+    <section class="view-controls" role="group" aria-label="View" data-cn-label="展示方式">
+      <button type="button" id="solo" aria-pressed="true" aria-controls="circuit">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 3v3m6-3v3M9 18v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3"/></svg>
+        <span data-cn="看一批">One batch</span>
+      </button>
+      <button type="button" id="compare" aria-pressed="false" aria-controls="race">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h12m-3-3 3 3-3 3M3 12h18m-3-3 3 3-3 3M3 19h10m-3-3 3 3-3 3"/></svg>
+        <span data-cn="三组竞速">Race all three</span>
+      </button>
+      <span id="quickStat"></span>
+    </section>
+    <section id="race" aria-labelledby="raceTitle" hidden>
+      <div class="race-top">
+        <span id="raceKey"><span data-kind="queued" data-cn="排队">Queued</span><span data-kind="work" data-cn="推理">On CPU</span><span data-kind="done" data-cn="已返回">Returned</span></span>
+        <span id="raceClock"></span>
+      </div>
+      <div id="runners"></div>
+      <div class="race-controls">
+        <button id="racePlay" type="button"></button>
+        <input type="range" id="raceSeek" min="0" max="10000" step="1" value="0" aria-label="Replay clock" data-cn-label="回放进度">
+        <button id="finish" type="button" data-cn="看结果">Finish</button>
+      </div>
+      <p id="raceNote"></p>
+    </section>
+<figure id="circuit" class="board" aria-label="Selected CPU call" data-cn-label="选中的 CPU 调用">
   <div class="rail"><span id="rowsTitle"></span><span id="callTitle"></span><span id="outsTitle"></span></div>
   <svg viewBox="0 0 952 282" fill="none" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
     <defs>
@@ -131,6 +150,7 @@ python -m lab.benchmark --json measurements.json</code></pre>
   </figcaption>
 </figure>
   </div>
+  <noscript>JavaScript is required to inspect timings. The recorded <a href="results.js">observations</a> are available as text.</noscript>
   <section id="policies" aria-label="Select a batching policy" data-cn-label="选择批处理策略"></section>
   <details id="times">
     <summary data-cn="查看耗时与批次明细">Inspect timings and batch membership</summary>
@@ -193,7 +213,7 @@ python -m lab.benchmark --json measurements.json</code></pre>
     <div>
       <p data-cn="同时到达时，一次提交 192 行。分波到达时，计划每 3 毫秒提交 3 行，操作系统有时会在同一轮唤醒多组任务。时间轴按实际到达时间绘制。设置的等待时间决定何时可以发出批次，事件循环繁忙时实际等待可能更长。">A burst submits all 192 rows together. Waves target three rows every 3 ms. The OS may wake several waves together. The timeline uses observed arrival times. The wait setting controls eligibility, so a delayed event loop can exceed it.</p>
       <pre><code>python -m pip install ".[lab]"
-python -m lab.benchmark --json measurements.json</code></pre>
+python -m lab.benchmark</code></pre>
       <a href="https://github.com/SenSMon3/batch-lane/tree/main/lab" data-cn="查看实验源码 ↗">Read the experiment source ↗</a>
     </div>
     </section>
