@@ -1,49 +1,58 @@
 # Batch Lane
 
-Batch Lane 把多个 `asyncio` 请求合成一次推理。你只需要写一个异步函数，接收一批输入，按原顺序返回每行的结果。
+Batch Lane 把能一起计算的多个 `asyncio` 请求合成一批，交给后端一次处理。每个请求各有一个 Future，可以单独取结果或取消。
 
-[English](README.md) · [交互时间轴](https://sensmon3.github.io/batch-lane/?lang=zh) · [调度规则](docs/policy.md)
+[English](README.md) · [查看分批过程](https://sensmon3.github.io/batch-lane/?lang=zh&view=race) · [调度规则](docs/policy.md)
+
+## 按语言分批
+
+需要 Python 3.11 或更高版本。在仓库根目录运行 `python -m lab.stdlib` 就能看分批结果。要在别的项目里用，先执行 `python -m pip install .`。核心模块只用标准库。
 
 ```python
 import asyncio
 from batch_lane import Batcher, Limits
 
-async def score(batch):
-    return [sum(row) for row in batch.values]
+async def lengths(batch):
+    return [len(text) for text in batch.values]
 
 async def main():
-    limits = Limits(max_batch_size=8, max_padded_tokens=256, max_wait_s=0.003)
-    async with Batcher(score, limits) as engine:
-        rows = [[1, 2], [3], [4, 5, 6]]
-        results = await engine.map(rows, shape=lambda _: "sum", tokens=len)
-    print(results)  # [3, 3, 15]
+    jobs = [("en", "one"), ("es", "cuatro"), ("en", "three")]
+    limits = Limits(max_batch_size=2, max_padded_tokens=16, max_wait_s=0.005)
+    async with Batcher(lengths, limits) as engine:
+        pending = [
+            engine.submit(text, shape=lang, tokens=len(text))
+            for lang, text in jobs
+        ]
+        print(await asyncio.gather(*pending))  # [3, 6, 5]
+    print(engine.snapshot().batches)  # 2
 
 asyncio.run(main())
 ```
 
-这段代码在仓库根目录就能运行，只用 Python 3.11 或更新版本的标准库。在其他项目里使用前，先执行 `python -m pip install .`。
+这里用语言作为分组条件。第一条和第三条都是英文，合起来调一次 `lengths`。西班牙语那条单独算。`gather` 按提交顺序返回三个结果。
 
-单条请求用 `engine.submit(value, shape=key, tokens=length, deadline=when)`，返回一个 Future。多条请求可以先提交，再一起等待。每提交一条就等它返回，会错过合批的机会。
+同一个服务跑多个模型时，可以用 `(model, dtype)` 分组。示例按字符数算长度，接分词器时要传编码后的 token 数。比如 `"one"` 和 `"three"` 放在一起，短的补到 5 个字符，这批就占 10 个位置。
 
-- 只有能一起计算的输入才共用一个 `shape`。如果模型或数据类型不同，也要把这些差别写进键里。
-- 调度器轮流处理各个就绪队列。每批既限制行数，也限制补齐后的 token 总量。
-- `deadline` 用的是事件循环时钟上的绝对时间。队列满时，提交会立即抛出 `QueueFull`。
+## 等待和取消
 
-## 查看分批结果
+- 一次提交多条请求时，先全部提交再等结果。手上已有一组输入，也可以直接用 `engine.map`。
+- `max_wait_s` 控制凑一批最多等多久。单条请求的 `deadline` 要用事件循环的时钟，比如 `asyncio.get_running_loop().time() + 0.05`。队列满了会立即抛出 `QueueFull`。
+- 还在排队时取消，位置会马上空出来。已经交给后端的那一批会继续算完。详见[取消和超时测试](docs/experiment.zh-CN.md)。
 
-```sh
-python -m lab.stdlib
-```
+## 用 ONNX Runtime 跑推理
 
-这个例子依次提交英文、西班牙文、英文三段文本。两段英文合在一起算，西班牙文单独算。调用方按提交顺序拿到三个长度 `[3, 6, 5]`。
+先执行 `python -m pip install ".[cpu]"`，再给 [OnnxCPU](batch_lane/onnx_cpu.py) 传入 ONNX 文件路径或模型字节、输出名、输入打包函数 `feeds` 和输出解码函数 `decode`。[lab/rows.py](lab/rows.py) 里有变长输入的掩码示例。
 
-每条请求都可以单独取消，不影响同批的其他请求。还在排队的那一行可以省掉，已经交给后端的计算可能仍会跑完。[取消测试](docs/experiment.zh-CN.md#取消或超时后哪些行仍然会算)里有 6 条请求取消、3 条超时，其中 3 行已经交给 CPU，最后还是算完了。
+每批最多 16 条。60 条请求分几次送到时，多等 8 毫秒，后端从调用 9 次降到 5 次，代价是 p95 延迟上升。192 条一起到时，两种设置都能装满每一批。
 
-## 接入 ONNX Runtime
+| 输入 | 最长等待 | 调用次数 | p95 延迟 |
+| --- | ---: | ---: | ---: |
+| 60 条分批到达 | 0 ms | 9 | 0.98 ms |
+| 60 条分批到达 | 8 ms | 5 | 16.94 ms |
+| 192 条同时到达 | 0 ms | 12 | 3.31 ms |
+| 192 条同时到达 | 8 ms | 12 | 3.45 ms |
 
-已有 ONNX 模型时，运行 `python -m pip install ".[cpu]"`，给 [OnnxCPU](batch_lane/onnx_cpu.py) 提供输入打包和输出解码函数。输入长度不一时，可以参考 [lab/rows.py](lab/rows.py) 里生成长度掩码的写法。
-
-要复现性能测试，先安装实验依赖。程序会在内存里生成一个小型计算图，用掩码求每行的均方根，再逐行和标量计算结果核对。
+[这次 Windows 测试](docs/experiment.zh-CN.md) 用的是一个计算均方根的小模型，计时包含调度、打包和推理。在仓库根目录执行下面的命令可以重跑测试，逐条核对结果。
 
 ```sh
 python -m pip install ".[lab,dev]"
@@ -52,19 +61,6 @@ python -m lab.benchmark
 python -m lab.interruptions
 python -m pytest -q
 ```
-
-### CPU 计时
-
-[这次 Windows 测试](docs/experiment.zh-CN.md)共用一个 ONNX Runtime 会话，每批最多 16 行。计时包含 Python 调度、输入打包和推理。
-
-| 输入 | 最长等待 | 调用次数 | p95 延迟 |
-| --- | ---: | ---: | ---: |
-| 60 行分几次到达 | 0 ms | 9 | 0.98 ms |
-| 60 行分几次到达 | 8 ms | 5 | 16.94 ms |
-| 192 行同时到达 | 0 ms | 12 | 3.31 ms |
-| 192 行同时到达 | 8 ms | 12 | 3.45 ms |
-
-192 行一起到时，队列里的数据刚好能装满 12 批。只有分几次到的那组减少了调用次数。8 毫秒是调度器等新请求的时间上限，系统唤醒任务可能更晚，之后还要打包和计算。
 
 ## 许可
 

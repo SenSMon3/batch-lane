@@ -1,49 +1,58 @@
 # Batch Lane
 
-Dynamic batching for Python `asyncio`. Give `Batcher` an async function that takes a batch and returns one result per row, in order.
+Batch Lane groups concurrent `asyncio` requests into a single backend call when their inputs are compatible. Each caller gets its own future.
 
-[简体中文](README.zh-CN.md) · [Interactive timeline](https://sensmon3.github.io/batch-lane/) · [Scheduling rules](docs/policy.md)
+[简体中文](README.zh-CN.md) · [Batch timeline](https://sensmon3.github.io/batch-lane/?view=race) · [Scheduling rules](docs/policy.md)
+
+## Batch requests by key
+
+From a checkout, run `python -m lab.stdlib` with Python 3.11 or later. To use `Batcher` in another project, install it with `python -m pip install .`. The core has no runtime dependencies.
 
 ```python
 import asyncio
 from batch_lane import Batcher, Limits
 
-async def score(batch):
-    return [sum(row) for row in batch.values]
+async def lengths(batch):
+    return [len(text) for text in batch.values]
 
 async def main():
-    limits = Limits(max_batch_size=8, max_padded_tokens=256, max_wait_s=0.003)
-    async with Batcher(score, limits) as engine:
-        rows = [[1, 2], [3], [4, 5, 6]]
-        results = await engine.map(rows, shape=lambda _: "sum", tokens=len)
-    print(results)  # [3, 3, 15]
+    jobs = [("en", "one"), ("es", "cuatro"), ("en", "three")]
+    limits = Limits(max_batch_size=2, max_padded_tokens=16, max_wait_s=0.005)
+    async with Batcher(lengths, limits) as engine:
+        pending = [
+            engine.submit(text, shape=lang, tokens=len(text))
+            for lang, text in jobs
+        ]
+        print(await asyncio.gather(*pending))  # [3, 6, 5]
+    print(engine.snapshot().batches)  # 2
 
 asyncio.run(main())
 ```
 
-Run this from the checkout with Python 3.11+ or install the package with `python -m pip install .`. The core uses only the standard library.
+Here the key is the language. Both English strings go to `lengths` together. The Spanish string gets a separate call. `gather` returns all three lengths in the order you submitted them.
 
-For independent callers, use `engine.submit(value, shape=key, tokens=length, deadline=when)`. It returns a future. Submit the requests before awaiting them so they can share a batch.
+Use a key like `(model, dtype)` if you serve several models. The example counts characters. For a tokenizer, pass the length of the encoded sequence. The two English rows use 10 slots after padding, twice the length of `"three"`.
 
-- Give inputs the same `shape` key only if the backend can process them together. Include the model and dtype when those can differ.
-- The scheduler rotates through ready shapes. It limits both the number of rows and the token count after padding.
-- `deadline` is an absolute time on the event loop's clock. A full queue raises `QueueFull` immediately.
+## Limits
 
-## Inspect a batch
-
-```sh
-python -m lab.stdlib
-```
-
-This example submits English, Spanish and English text in that order. The two English strings share a call. The Spanish string runs separately. The caller still gets `[3, 6, 5]` in submission order.
-
-Each caller can cancel independently. Cancelling a queued row can save work. Once the backend has taken a batch, the other rows keep running. In the [cancellation test](docs/experiment.md#which-rows-still-get-computed), six callers cancelled and three timed out. Three of those nine rows still ran on the CPU.
+- Submit independent requests before awaiting them. For a collection of inputs, `engine.map` handles that for you.
+- `max_wait_s` controls how long a queue waits for more rows. To limit an individual request, pass an absolute `deadline` from `asyncio.get_running_loop().time()`. A full queue raises `QueueFull` immediately.
+- Cancelling a queued request frees its slot. After dispatch, the backend finishes the batch. See the [cancellation measurements](docs/experiment.md#which-rows-still-get-computed).
 
 ## ONNX Runtime
 
-For an existing graph, run `python -m pip install ".[cpu]"`. Supply [OnnxCPU](batch_lane/onnx_cpu.py) with an input packer and an output decoder. [lab/rows.py](lab/rows.py) builds a length mask for variable-length input.
+For CPU inference, install `python -m pip install ".[cpu]"`. [OnnxCPU](batch_lane/onnx_cpu.py) loads an ONNX file or model bytes. Pass the output name and two functions, `feeds` to pack the rows and `decode` to split the results. [lab/rows.py](lab/rows.py) shows how to mask padded values.
 
-To run the benchmark, install the lab dependencies. The lab builds a small masked RMS graph in memory and checks each result against a scalar calculation.
+With a 16-row limit, waiting 8 ms cut 60 staggered requests from nine calls to five. The tradeoff was higher p95 latency. When all 192 requests arrived together, both settings filled every batch.
+
+| Input | Max wait | Calls | p95 latency |
+| --- | ---: | ---: | ---: |
+| 60 rows in waves | 0 ms | 9 | 0.98 ms |
+| 60 rows in waves | 8 ms | 5 | 16.94 ms |
+| 192 rows at once | 0 ms | 12 | 3.31 ms |
+| 192 rows at once | 8 ms | 12 | 3.45 ms |
+
+These [Windows measurements](docs/experiment.md) include scheduling, packing and inference on a small RMS graph. To run the benchmark and check the outputs against a scalar implementation, use the following commands from the checkout.
 
 ```sh
 python -m pip install ".[lab,dev]"
@@ -52,19 +61,6 @@ python -m lab.benchmark
 python -m lab.interruptions
 python -m pytest -q
 ```
-
-### CPU timings
-
-[One Windows run](docs/experiment.md), with the same ONNX Runtime session and a limit of 16 rows per batch. Times include Python scheduling, packing and inference.
-
-| Arrival pattern | Max wait | Calls | p95 latency |
-| --- | ---: | ---: | ---: |
-| 60 rows in waves | 0 ms | 9 | 0.98 ms |
-| 60 rows in waves | 8 ms | 5 | 16.94 ms |
-| 192 rows at once | 0 ms | 12 | 3.31 ms |
-| 192 rows at once | 8 ms | 12 | 3.45 ms |
-
-With all 192 rows already queued, every batch was full. Waiting only reduced the call count for staggered arrivals. The 8 ms setting limits how long the scheduler waits for more rows. The OS can wake it later, and the backend still has to run.
 
 ## License
 
